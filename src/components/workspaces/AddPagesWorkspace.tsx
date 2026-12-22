@@ -17,6 +17,7 @@ import {
 } from '../../engine/validation';
 import { getPdfPageCount } from '../../engine/pdfRenderer';
 import { toUserMessage } from '../../engine/errors';
+import { QueuedImage, queueImages, reorderById } from './imageQueue';
 
 type AdditionKind = 'blank' | 'pdf' | 'images';
 
@@ -35,7 +36,7 @@ export const AddPagesWorkspace: React.FC = () => {
   const [addPdfPageCount, setAddPdfPageCount] = useState(0);
 
   // Images addition state
-  const [imageFiles, setImageFiles] = useState<File[]>([]);
+  const [imageFiles, setImageFiles] = useState<QueuedImage[]>([]);
 
   // UI status state
   const [busy, setBusy] = useState(false);
@@ -111,20 +112,15 @@ export const AddPagesWorkspace: React.FC = () => {
       return;
     }
 
-    setImageFiles((prev) => [...prev, ...validImages]);
+    setImageFiles((prev) => [...prev, ...queueImages(validImages)]);
   };
 
   const handleImageReorder = (newItems: FileListItem[]) => {
-    const reordered: File[] = [];
-    newItems.forEach((item) => {
-      const found = imageFiles.find((f) => f.name === item.name);
-      if (found) reordered.push(found);
-    });
-    setImageFiles(reordered);
+    setImageFiles((prev) => reorderById(prev, newItems));
   };
 
   const handleRemoveImage = (id: string) => {
-    setImageFiles((prev) => prev.filter((f) => f.name !== id));
+    setImageFiles((prev) => prev.filter((image) => image.id !== id));
   };
 
   const handleAddPages = async () => {
@@ -148,7 +144,7 @@ export const AddPagesWorkspace: React.FC = () => {
         setError('Please select at least one image to insert.');
         return;
       }
-      addition = { kind: 'images', files: imageFiles };
+      addition = { kind: 'images', files: imageFiles.map((image) => image.file) };
     }
 
     setBusy(true);
@@ -204,10 +200,10 @@ export const AddPagesWorkspace: React.FC = () => {
     urlTracker.revokeAll();
   };
 
-  const imageListItems: FileListItem[] = imageFiles.map((f) => ({
-    id: f.name,
-    name: f.name,
-    size: f.size,
+  const imageListItems: FileListItem[] = imageFiles.map(({ id, file }) => ({
+    id,
+    name: file.name,
+    size: file.size,
     status: 'ready',
   }));
 

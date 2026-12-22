@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { MergeWorkspace } from '../components/workspaces/MergeWorkspace';
 import { urlTracker } from '../engine/validation';
 import { ProcessingError } from '../engine/errors';
-import { createTestPdf, asFile } from './fixtures';
+import { createEncryptedLikePdf, createTestPdf, asFile } from './fixtures';
 
 /**
  * A switch that makes the real merge engine fail on demand, so a mid-operation
@@ -74,6 +74,27 @@ describe('BE-06 — recoverable failures keep the workspace usable', () => {
     });
     expect(screen.getByText('good-two.pdf')).toBeInTheDocument();
     expect(screen.queryByText('not-really.pdf')).not.toBeInTheDocument();
+  });
+
+  it('refuses damaged, locked, and non-PDF files on arrival, naming each one', async () => {
+    const { container } = render(<MergeWorkspace />);
+
+    const damaged = new Uint8Array(new TextEncoder().encode('%PDF-1.7\ngarbage'));
+    selectFiles(container, [
+      asFile(damaged, 'damaged.pdf', 'application/pdf'),
+      asFile(await createEncryptedLikePdf(), 'locked.pdf', 'application/pdf'),
+      asFile(new Uint8Array(new TextEncoder().encode('hello')), 'notes.txt', 'text/plain'),
+      await validPdfFile('good.pdf', 3),
+    ]);
+
+    await waitFor(() => expect(screen.getByText('good.pdf')).toBeInTheDocument());
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(/"damaged\.pdf" could not be read/);
+    expect(alert).toHaveTextContent(/"locked\.pdf" is password-protected/);
+    expect(alert).toHaveTextContent(/"notes\.txt" is not a PDF file/);
+
+    expect(container.querySelectorAll('.file-item')).toHaveLength(1);
+    expect(screen.getByText('3 pages')).toBeInTheDocument();
   });
 
   it('explains an empty file without discarding the rest of the selection', async () => {

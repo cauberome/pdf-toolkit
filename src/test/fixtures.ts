@@ -176,7 +176,7 @@ function crc32(bytes: Uint8Array): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-function pngChunk(type: string, data: Uint8Array): Uint8Array {
+export function pngChunk(type: string, data: Uint8Array): Uint8Array {
   const typeBytes = new TextEncoder().encode(type);
   const body = new Uint8Array(typeBytes.length + data.length);
   body.set(typeBytes, 0);
@@ -257,4 +257,68 @@ export function createJpegBytes(): Uint8Array {
 
 export function asFile(bytes: Uint8Array, name: string, type: string): File {
   return new File([bytes], name, { type });
+}
+
+/**
+ * Inserts the EXIF block a camera writes, holding only an orientation tag.
+ * The value sits at bytes 30-31 of the result.
+ */
+export function withExifOrientation(
+  jpeg: Uint8Array,
+  orientation: number,
+  byteOrder: 'big' | 'little' = 'big',
+): Uint8Array {
+  const little = byteOrder === 'little';
+  const block = new Uint8Array(4 + 6 + 26);
+  const view = new DataView(block.buffer);
+  view.setUint16(0, 0xffe1);
+  view.setUint16(2, block.length - 2);
+  block.set([0x45, 0x78, 0x69, 0x66, 0, 0], 4); // "Exif"
+  view.setUint16(10, little ? 0x4949 : 0x4d4d);
+  view.setUint16(12, 42, little);
+  view.setUint32(14, 8, little); // directory offset
+  view.setUint16(18, 1, little); // one entry
+  view.setUint16(20, 0x0112, little);
+  view.setUint16(22, 3, little); // SHORT
+  view.setUint32(24, 1, little);
+  view.setUint16(28, orientation, little);
+
+  const out = new Uint8Array(jpeg.length + block.length);
+  out.set(jpeg.subarray(0, 2), 0);
+  out.set(block, 2);
+  out.set(jpeg.subarray(2), 2 + block.length);
+  return out;
+}
+
+export const CJK_TEXT = '中文測試';
+
+/**
+ * A one-page PDF whose Chinese text relies on a predefined character map and
+ * a font that is named but not embedded, as older Office exports produce.
+ * Without the map, pdf.js cannot turn the character codes into text at all.
+ */
+export function createCjkPdf(): Uint8Array {
+  const codes = [...CJK_TEXT].map((c) => c.charCodeAt(0).toString(16).padStart(4, '0')).join('');
+  const content = `BT /F1 24 Tf 40 100 Td <${codes}> Tj ET`;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 7 0 R >>',
+    '<< /Type /Font /Subtype /Type0 /BaseFont /MingLiU /Encoding /UniCNS-UCS2-H /DescendantFonts [5 0 R] >>',
+    '<< /Type /Font /Subtype /CIDFontType2 /BaseFont /MingLiU /CIDSystemInfo << /Registry (Adobe) /Ordering (CNS1) /Supplement 0 >> /FontDescriptor 6 0 R >>',
+    '<< /Type /FontDescriptor /FontName /MingLiU /Flags 4 /FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 900 /Descent -200 /CapHeight 700 /StemV 80 >>',
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+  ];
+
+  let pdf = '%PDF-1.7\n';
+  const offsets = objects.map((object, index) => {
+    const offset = pdf.length;
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return offset;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  pdf += offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`).join('');
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Uint8Array.from(pdf, (character) => character.charCodeAt(0));
 }

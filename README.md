@@ -101,9 +101,10 @@ dependencies; the lockfile is what CI installs from.
 
 - PDF from Merge, Delete/Reorder, Split, Images-to-PDF, Compress, Crop, and
   Add Pages.
-- PNG or JPEG from PDF-to-Images, rendered at 1x (≈108 DPI) or 2x (≈216 DPI).
-  A PDF point is 1/72 inch, so the 1x preset renders at a 1.5 viewport scale to
-  avoid a soft 72 DPI image.
+- PNG or JPEG from PDF-to-Images, at **Screen (150 DPI)** or **Print
+  (300 DPI)**. The resolution is recorded in each file, so a page opens at its
+  physical size in programs that read it. A higher setting sharpens text and
+  drawings; it cannot add detail to a scan.
 - DOCX and UTF-8 Markdown from PDF-to-Word/Markdown, singly or as a pair in one
   ZIP. The Markdown is GitHub-flavored, with `<!-- Page n -->` boundaries.
 - ZIP whenever an operation produces two or more files. A single generated file
@@ -130,21 +131,27 @@ replaced, and a name with nothing recognisable left falls back to `document`.
 - Document bytes are read with the File API and processed in memory. Nothing is
   sent to any server — the app has no endpoint to send them to.
 - The pdf.js worker is bundled locally and resolved through
-  `new URL(..., import.meta.url)`. It is never fetched from a CDN, so opening a
-  document triggers no network request at all.
+  `new URL(..., import.meta.url)`. It is never fetched from a CDN.
+- One kind of document needs one more file from this site. Some Chinese,
+  Japanese, and Korean PDFs name a standard character map instead of embedding
+  it; the maps ship with the site under `cmaps/`, and only the ones a document
+  names are fetched. The request carries nothing from the document, though it
+  does show which map was needed.
 - Buffers and object URLs are released when a file is removed, a tool is reset,
   or the page closes. Download URLs are revoked 10 seconds after the click,
   which is long enough for the browser to start the transfer.
 - No webfonts. Typography uses each device's own system fonts, so no font file
   is downloaded or redistributed and no font licence applies. The site makes
   **no third-party request of any kind** — no CDN, no font host, no analytics,
-  no telemetry. After the initial page load, using the app generates no network
-  traffic at all, so it works fully offline once cached.
+  no telemetry. After the initial page load, the only traffic is to this site
+  itself, for parts loaded on first use: the pdf.js worker, the Word writer, and
+  the character maps described above. Whatever has been used once keeps working
+  offline until the tab closes, unless a new document needs another map.
 - No `localStorage`, `sessionStorage`, `IndexedDB`, Cache API, service worker,
   or cookies. Nothing survives closing the tab, by design.
 - Verify this independently: open the browser network panel, run any tool, and
   confirm no request carries document bytes or filenames. Or disconnect from
-  the network after the page loads and confirm every tool still works.
+  the network after using a tool once and confirm it still works.
 
 ## Limitations
 
@@ -219,7 +226,7 @@ harness page.
 Two coverage limits remain:
 
 - Only Chromium runs. The plan calls for Firefox and WebKit too; their browser
-  builds are not installed. Tracked in `TASKS.md`.
+  builds are not installed.
 - jsdom borrows Node's `TextEncoder`, whose `Uint8Array` fails `instanceof`
   inside the jsdom realm, so JSZip rejects it. Test helpers re-wrap
   accordingly; this does not happen in a real browser.
@@ -264,7 +271,10 @@ src/
     pdfEngine.ts         mergePdfs, editPdf, splitPdf, imagesToPdf
     advancedPdfEngine.ts compressPdf, cropPdf, addPagesToPdf, page geometry
     pdfDocument.ts       The one pdf.js worker setup and document opener
-    pdfRenderer.ts       Thumbnails and pdfToImages
+    cMapUrl.ts           Where pdf.js finds the bundled character maps
+    pdfRenderer.ts       Thumbnails, page image export, compression rendering
+    imageDpi.ts          Records a resolution in an encoded PNG or JPEG
+    jpegOrientation.ts   Reads which way up a photo is stored
     documentModel.ts     Format-neutral document model, scope, report
     layoutAnalyzer.ts    Positioned tokens to semantic blocks (no pdf.js)
     pdfTextExtractor.ts  pdf.js adapter building ExtractedDocument values

@@ -6,10 +6,11 @@ import { ThumbnailGrid, PageItem } from '../common/ThumbnailGrid';
 import { ProgressBar } from '../common/ProgressBar';
 import { StatusAlert } from '../common/StatusAlert';
 import { Modal } from '../common/Modal';
+import { QueuedImage, queueImages, reorderById } from './imageQueue';
 import { PdfDocumentConversionPanel } from './PdfDocumentConversionPanel';
 import { PdfSource, ImageFormat } from '../../engine/types';
 import { readFileAsUint8Array, assertValidPdfBytes, urlTracker } from '../../engine/validation';
-import { renderPdfThumbnails, pdfToImages } from '../../engine/pdfRenderer';
+import { renderPdfThumbnails, exportPageImages, ExportDpi } from '../../engine/pdfRenderer';
 import { imagesToPdf } from '../../engine/pdfEngine';
 import { downloadFile, deliverOutputs, ZipEntry } from '../../engine/download';
 import { IMAGES_PDF_FILENAME, pageImageFilename, imagesZipFilename } from '../../engine/naming';
@@ -19,7 +20,7 @@ export const ConvertWorkspace: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'img2pdf' | 'pdf2img' | 'pdf2doc'>('img2pdf');
 
   // --- Images to PDF State ---
-  const [imageFiles, setImageFiles] = useState<File[]>([]);
+  const [imageFiles, setImageFiles] = useState<QueuedImage[]>([]);
   const [isConvertingImg, setIsConvertingImg] = useState(false);
   const [imgProgress, setImgProgress] = useState(0);
   const [imgMessage, setImgMessage] = useState('');
@@ -28,7 +29,7 @@ export const ConvertWorkspace: React.FC = () => {
   const [pdfSource, setPdfSource] = useState<PdfSource | null>(null);
   const [pdfPages, setPdfPages] = useState<PageItem[]>([]);
   const [imageFormat, setImageFormat] = useState<ImageFormat>('png');
-  const [imageScale, setImageScale] = useState<1 | 2>(1);
+  const [imageDpi, setImageDpi] = useState<ExportDpi>(150);
   const [isLoadingPdf, setIsLoadingPdf] = useState(false);
   const [isExportingImages, setIsExportingImages] = useState(false);
   const [pdfProgress, setPdfProgress] = useState(0);
@@ -65,20 +66,15 @@ export const ConvertWorkspace: React.FC = () => {
       return;
     }
 
-    setImageFiles(prev => [...prev, ...validImages]);
+    setImageFiles(prev => [...prev, ...queueImages(validImages)]);
   };
 
   const handleImageReorder = (newItems: FileListItem[]) => {
-    const reordered: File[] = [];
-    newItems.forEach(item => {
-      const found = imageFiles.find(f => f.name === item.name);
-      if (found) reordered.push(found);
-    });
-    setImageFiles(reordered);
+    setImageFiles(prev => reorderById(prev, newItems));
   };
 
   const handleRemoveImage = (id: string) => {
-    setImageFiles(prev => prev.filter(f => f.name !== id));
+    setImageFiles(prev => prev.filter(image => image.id !== id));
   };
 
   const handleConvertImagesToPdf = async () => {
@@ -94,7 +90,7 @@ export const ConvertWorkspace: React.FC = () => {
     setImgMessage('Encoding images into PDF pages...');
 
     try {
-      const pdfBytes = await imagesToPdf(imageFiles);
+      const pdfBytes = await imagesToPdf(imageFiles.map(image => image.file));
       setImgProgress(90);
       setImgMessage('Finalizing PDF document...');
 
@@ -184,11 +180,11 @@ export const ConvertWorkspace: React.FC = () => {
     setErrorMessage(null);
     setSuccessMessage(null);
     setPdfProgress(20);
-    setPdfProgressMsg(`Rendering ${selectedPages.length} pages as ${imageFormat.toUpperCase()} (${imageScale}x)...`);
+    setPdfProgressMsg(`Rendering ${selectedPages.length} pages as ${imageFormat.toUpperCase()} (${imageDpi} DPI)...`);
 
     try {
       const pageIndices = selectedPages.map(p => p.originalIndex);
-      const blobs = await pdfToImages(pdfSource, imageFormat, pageIndices, imageScale);
+      const blobs = await exportPageImages(pdfSource, imageFormat, pageIndices, imageDpi);
 
       const mime = imageFormat === 'jpeg' ? 'image/jpeg' : 'image/png';
 
@@ -245,10 +241,10 @@ export const ConvertWorkspace: React.FC = () => {
     urlTracker.revokeAll();
   };
 
-  const imageListItems: FileListItem[] = imageFiles.map(f => ({
-    id: f.name,
-    name: f.name,
-    size: f.size,
+  const imageListItems: FileListItem[] = imageFiles.map(({ id, file }) => ({
+    id,
+    name: file.name,
+    size: file.size,
     status: 'ready',
   }));
 
@@ -423,15 +419,15 @@ export const ConvertWorkspace: React.FC = () => {
                     </div>
 
                     <div className="control-item">
-                      <label className="control-label" htmlFor="scale-select">Resolution</label>
+                      <label className="control-label" htmlFor="dpi-select">Resolution</label>
                       <select
-                        id="scale-select"
+                        id="dpi-select"
                         className="control-select"
-                        value={imageScale}
-                        onChange={(e) => setImageScale(Number(e.target.value) as 1 | 2)}
+                        value={imageDpi}
+                        onChange={(e) => setImageDpi(Number(e.target.value) as ExportDpi)}
                       >
-                        <option value={1}>1x (Standard 72 DPI)</option>
-                        <option value={2}>2x (High-Res 144 DPI)</option>
+                        <option value={150}>Screen (150 DPI)</option>
+                        <option value={300}>Print (300 DPI)</option>
                       </select>
                     </div>
 

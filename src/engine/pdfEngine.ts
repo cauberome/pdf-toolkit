@@ -1,7 +1,15 @@
-import { PDFDocument, PDFImage } from 'pdf-lib';
+import {
+  PDFDocument,
+  PDFImage,
+  PDFPage,
+  concatTransformationMatrix,
+  popGraphicsState,
+  pushGraphicsState,
+} from 'pdf-lib';
 import { PdfSource } from './types';
 import { assertValidPdfBytes, assertValidImageBytes, readFileAsUint8Array } from './validation';
 import { ProcessingError, toProcessingError } from './errors';
+import { JpegOrientation, readJpegOrientation } from './jpegOrientation';
 
 /**
  * Loads a PDF for processing, rejecting empty, mislabeled, damaged, encrypted,
@@ -11,15 +19,19 @@ export async function loadPdfDocument(source: PdfSource): Promise<PDFDocument> {
   assertValidPdfBytes(source.bytes, source.name);
 
   let doc: PDFDocument;
+  let pageCount: number;
   try {
     // `ignoreEncryption: false` makes pdf-lib reject protected documents
     // instead of silently producing an unreadable output.
     doc = await PDFDocument.load(source.bytes, { ignoreEncryption: false });
+    // Counted here because pdf-lib accepts some damaged files and only fails
+    // once it has to walk their page tree.
+    pageCount = doc.getPageCount();
   } catch (err) {
     throw toProcessingError(err, 'CORRUPT_PDF', source.name);
   }
 
-  if (doc.getPageCount() === 0) {
+  if (pageCount === 0) {
     throw new ProcessingError('NO_PAGES', 'document has zero pages', { fileName: source.name });
   }
 
@@ -122,10 +134,37 @@ export async function splitPdf(source: PdfSource, groups: number[][]): Promise<U
 }
 
 export type EmbeddedImage = {
+  /** Size as displayed, so a photo stored sideways reports its upright shape. */
   width: number;
   height: number;
   image: PDFImage;
+  orientation: JpegOrientation;
 };
+
+/**
+ * Fills a page with an embedded image, applying its orientation.
+ *
+ * The turn is a transformation on the page, so the photo's own bytes are
+ * embedded untouched. Each matrix maps the image's unit square onto the
+ * displayed width and height, in PDF space where y points up.
+ */
+export function drawEmbeddedImage(page: PDFPage, embedded: EmbeddedImage): void {
+  const { width: w, height: h, image, orientation } = embedded;
+  const matrices: Record<JpegOrientation, [number, number, number, number, number, number]> = {
+    1: [w, 0, 0, h, 0, 0],
+    2: [-w, 0, 0, h, w, 0],
+    3: [-w, 0, 0, -h, w, h],
+    4: [w, 0, 0, -h, 0, h],
+    5: [0, -h, -w, 0, w, h],
+    6: [0, -h, w, 0, 0, h],
+    7: [0, h, w, 0, 0, 0],
+    8: [0, h, -w, 0, w, 0],
+  };
+
+  page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...matrices[orientation]));
+  page.drawImage(image, { x: 0, y: 0, width: 1, height: 1 });
+  page.pushOperators(popGraphicsState());
+}
 
 /**
  * Rasterises an image through a canvas so formats pdf-lib cannot embed
@@ -165,7 +204,7 @@ async function embedViaCanvas(pdfDoc: PDFDocument, file: File): Promise<Embedded
             }
             const pngBuffer = await blob.arrayBuffer();
             const embeddedImg = await pdfDoc.embedPng(new Uint8Array(pngBuffer));
-            resolve({ width: canvas.width, height: canvas.height, image: embeddedImg });
+            resolve({ width: canvas.width, height: canvas.height, image: embeddedImg, orientation: 1 });
           } catch (err) {
             reject(toProcessingError(err, 'IMAGE_DECODE_FAILED', file.name));
           }
@@ -195,7 +234,11 @@ export async function embedImageInPdf(pdfDoc: PDFDocument, file: File): Promise<
   if (format === 'jpeg') {
     try {
       const img = await pdfDoc.embedJpg(bytes);
-      return { width: img.width, height: img.height, image: img };
+      const orientation = readJpegOrientation(bytes);
+      // 5 to 8 are the quarter turns, which swap the sides.
+      return orientation >= 5
+        ? { width: img.height, height: img.width, image: img, orientation }
+        : { width: img.width, height: img.height, image: img, orientation };
     } catch (err) {
       throw toProcessingError(err, 'IMAGE_DECODE_FAILED', file.name);
     }
@@ -204,7 +247,7 @@ export async function embedImageInPdf(pdfDoc: PDFDocument, file: File): Promise<
   if (format === 'png') {
     try {
       const img = await pdfDoc.embedPng(bytes);
-      return { width: img.width, height: img.height, image: img };
+      return { width: img.width, height: img.height, image: img, orientation: 1 };
     } catch {
       // Interlaced or otherwise unsupported PNG: rasterise it instead.
     }
@@ -215,7 +258,7 @@ export async function embedImageInPdf(pdfDoc: PDFDocument, file: File): Promise<
 
 /**
  * Converts an ordered list of JPG, PNG, or WebP images into a single PDF.
- * Each image becomes one page sized to the image's own pixel dimensions, so
+ * Each image becomes one page sized to the image's displayed pixel dimensions, so
  * aspect ratio is preserved and nothing is cropped or letterboxed.
  */
 export async function imagesToPdf(images: File[]): Promise<Uint8Array> {
@@ -226,9 +269,8 @@ export async function imagesToPdf(images: File[]): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.create();
 
   for (const imageFile of images) {
-    const { width, height, image } = await embedImageInPdf(pdfDoc, imageFile);
-    const page = pdfDoc.addPage([width, height]);
-    page.drawImage(image, { x: 0, y: 0, width, height });
+    const embedded = await embedImageInPdf(pdfDoc, imageFile);
+    drawEmbeddedImage(pdfDoc.addPage([embedded.width, embedded.height]), embedded);
   }
 
   return await pdfDoc.save();

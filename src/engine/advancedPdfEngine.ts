@@ -7,7 +7,7 @@ import {
   PageAddition,
   PdfSource,
 } from './types';
-import { loadPdfDocument, embedImageInPdf } from './pdfEngine';
+import { loadPdfDocument, drawEmbeddedImage, embedImageInPdf } from './pdfEngine';
 import { pdfToImages, RenderScale } from './pdfRenderer';
 import { ProcessingError, toProcessingError } from './errors';
 
@@ -339,9 +339,9 @@ export async function addPagesToPdf(
       // would serialise an entire intermediate PDF only to parse and copy it
       // back one statement later.
       for (let offset = 0; offset < addition.files.length; offset++) {
-        const { width, height, image } = await embedImageInPdf(doc, addition.files[offset]);
-        const page = doc.insertPage(insertionIndex + offset, [width, height]);
-        page.drawImage(image, { x: 0, y: 0, width, height });
+        const embedded = await embedImageInPdf(doc, addition.files[offset]);
+        const page = doc.insertPage(insertionIndex + offset, [embedded.width, embedded.height]);
+        drawEmbeddedImage(page, embedded);
       }
     } else {
       const additionDoc = await loadPdfDocument(addition.source);

@@ -2,7 +2,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import * as pdfDocument from '../engine/pdfDocument';
 import { extractPdfDocument } from '../engine/pdfTextExtractor';
 import type { DocumentBlock, ExtractedDocument } from '../engine/documentModel';
-import { createTextPdf, createTestPdf, TEXT_PAGE_HEIGHT } from './fixtures';
+import { CJK_TEXT, createCjkPdf, createTextPdf, createTestPdf, TEXT_PAGE_HEIGHT } from './fixtures';
 
 function source(bytes: Uint8Array, name = 'report.pdf') {
   return { id: 'fixture', name, bytes };
@@ -46,6 +46,11 @@ afterEach(() => {
 });
 
 describe('pdf text extraction', () => {
+  it('reads Chinese text that depends on a predefined character map', async () => {
+    const document = await extractPdfDocument(source(createCjkPdf(), 'cjk.pdf'), { mode: 'all' });
+    expect(allText(document)).toBe(CJK_TEXT);
+  });
+
   it('extracts every page in source order for an all-pages scope', async () => {
     const bytes = await createTextPdf(TWO_PAGE_FIXTURE);
     const document = await extractPdfDocument(source(bytes), { mode: 'all' });

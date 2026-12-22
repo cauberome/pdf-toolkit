@@ -9,6 +9,7 @@
  */
 
 import { test, expect, type Page } from '@playwright/test';
+import { createCjkPdf, withExifOrientation } from '../src/test/fixtures';
 import {
   BANDED_HEIGHT,
   BANDED_WIDTH,
@@ -273,6 +274,100 @@ test.describe('BE-10 — page insertion', () => {
     // The name used to be missing, leaving the message about "this document".
     expect(failure.message).toContain('base-document.pdf');
   });
+});
+
+test('draws Chinese text that depends on a predefined character map', async ({ page }) => {
+  const dark = await page.evaluate(async (b64: string) => {
+    const api = window.engineApi!;
+    const source = { id: 'cjk', name: 'cjk.pdf', bytes: api.fromBase64(b64) };
+    const bitmap = await createImageBitmap((await api.renderer.pdfToImages(source, 'jpeg', [0], 2))[0]);
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(bitmap, 0, 0);
+    // One count per 24-point character cell, at 3 pixels per point.
+    return [0, 1, 2, 3].map((cell) => {
+      const { data } = ctx.getImageData(120 + cell * 72, 200, 72, 120);
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i] < 128) count += 1;
+      return count;
+    });
+  }, toBase64(createCjkPdf()));
+
+  // Every character leaves ink, and they are not all the same fallback box.
+  expect(Math.min(...dark)).toBeGreaterThan(50);
+  expect(new Set(dark).size).toBeGreaterThan(1);
+});
+
+test.describe('photo orientation', () => {
+  for (const orientation of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    test(`a photo tagged ${orientation} lands the way the browser shows it`, async ({ page }) => {
+      const plain = await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 160;
+        canvas.height = 80;
+        const ctx = canvas.getContext('2d')!;
+        // One colour per corner, so any turn or mirror is distinguishable.
+        ['#f00', '#0f0', '#00f', '#ff0'].forEach((colour, index) => {
+          ctx.fillStyle = colour;
+          ctx.fillRect((index % 2) * 80, Math.floor(index / 2) * 40, 80, 40);
+        });
+        return canvas.toDataURL('image/jpeg', 0.95).split(',')[1];
+      });
+      const tagged = withExifOrientation(fromBase64(plain), orientation);
+      const base = await createSolidPdf(200, 300);
+
+      const result = await page.evaluate(
+        async ([photo, basePdf]) => {
+          const api = window.engineApi!;
+          const file = new File([api.fromBase64(photo)], 'photo.jpg', { type: 'image/jpeg' });
+
+          const corners = async (blob: Blob) => {
+            const image = new Image();
+            image.src = URL.createObjectURL(blob);
+            await image.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = image.naturalWidth;
+            canvas.height = image.naturalHeight;
+            const ctx = canvas.getContext('2d')!;
+            ctx.drawImage(image, 0, 0);
+            const points = [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
+            return {
+              landscape: canvas.width > canvas.height,
+              colours: points.map(([x, y]) =>
+                [...ctx.getImageData(canvas.width * x, canvas.height * y, 1, 1).data.slice(0, 3)]
+                  .map((channel) => (channel > 128 ? 1 : 0))
+                  .join(''),
+              ),
+            };
+          };
+          const rendered = async (bytes: Uint8Array, index: number) =>
+            corners(
+              (await api.renderer.pdfToImages({ id: 'x', name: 'x.pdf', bytes }, 'png', [index], 1))[0],
+            );
+
+          return {
+            browser: await corners(file),
+            converted: await rendered(await api.core.imagesToPdf([file]), 0),
+            inserted: await rendered(
+              await api.advanced.addPagesToPdf(
+                { id: 'base', name: 'base.pdf', bytes: api.fromBase64(basePdf) },
+                1,
+                { kind: 'images', files: [file] },
+              ),
+              1,
+            ),
+          };
+        },
+        [toBase64(tagged), toBase64(base)],
+      );
+
+      expect(new Set(result.browser.colours).size).toBe(4);
+      expect(result.converted).toEqual(result.browser);
+      expect(result.inserted).toEqual(result.browser);
+    });
+  }
 });
 
 test.describe('privacy', () => {

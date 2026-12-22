@@ -4,6 +4,29 @@ All notable changes to the PDF Toolkit will be recorded in this file.
 
 The format follows Keep a Changelog, and this project uses semantic versioning.
 
+## [Unreleased]
+
+### Fixed
+
+- Images that share a file name are now independent in Convert and Add Pages.
+  Reordering them used to duplicate one and drop the other, and removing one
+  removed both.
+- Photos stored sideways with an EXIF orientation tag, as phones do, become
+  upright pages. The turn is applied on the page, so the photo's own bytes are
+  embedded unchanged.
+- Chinese, Japanese, and Korean PDFs that name a predefined character map
+  instead of embedding it can be read. They were reported as scans needing OCR.
+  The maps ship with the site and are fetched from it only when needed.
+- Merge refuses damaged, locked, and non-PDF files as they are added and names
+  every one of them. Damaged files used to be listed as "Ready, 1 page" and
+  fail at the end, and non-PDF files were skipped without a word.
+
+### Changed
+
+- PDF-to-Images offers Screen (150 DPI) and Print (300 DPI) in place of 1x and
+  2x, whose labels understated the 108 and 216 DPI they rendered at. The
+  resolution is recorded in each PNG and JPEG. Compression is unchanged.
+
 ## [1.1.0] - 2026-08-19
 
 Private, browser-only conversion of text-based PDFs into editable Word (DOCX)

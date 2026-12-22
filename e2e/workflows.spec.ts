@@ -3,12 +3,12 @@
  * them: choose files, operate the controls, take the download.
  *
  * These complete the workflow half of BE-07. They run against Chromium only;
- * Firefox and WebKit remain outstanding and are tracked in TASKS.md.
+ * Firefox and WebKit remain outstanding.
  */
 
 import { test, expect, type Download, type Page } from '@playwright/test';
 import JSZip from 'jszip';
-import { createPngBytes } from '../src/test/fixtures';
+import { CJK_TEXT, createCjkPdf, createPngBytes } from '../src/test/fixtures';
 import { CONVERSION_FIXTURE_PAGES, createSolidPdf, createTextPdf } from './support/fixtures';
 
 type UploadFile = { name: string; mimeType: string; buffer: Buffer };
@@ -128,6 +128,27 @@ test.describe('workspace workflows', () => {
     expect(download.suggestedFilename()).toBe('deck-images.zip');
   });
 
+  test('page images export at the chosen DPI and record it', async ({ page }) => {
+    await page.goto('#/convert');
+    await page.getByRole('tab', { name: /PDF to Images/i }).click();
+    await chooseFiles(page, [pdfFile('letter.pdf', await createSolidPdf(612, 792, 1))]);
+
+    // The default is the screen preset.
+    const screen = await readDownload(await downloadFrom(page, /Export 1 Images?/i));
+    expect([screen.readUInt32BE(16), screen.readUInt32BE(20)]).toEqual([1275, 1650]);
+    expect(screen.toString('latin1', 37, 41)).toBe('pHYs');
+    expect(screen.readUInt32BE(41)).toBe(5906);
+
+    await page.getByLabel('Resolution').selectOption({ label: 'Print (300 DPI)' });
+    const print = await readDownload(await downloadFrom(page, /Export 1 Images?/i));
+    expect([print.readUInt32BE(16), print.readUInt32BE(20)]).toEqual([2550, 3300]);
+    expect(print.readUInt32BE(41)).toBe(11811);
+
+    await page.getByLabel('Format').selectOption('jpeg');
+    const jpeg = await readDownload(await downloadFrom(page, /Export 1 Images?/i));
+    expect([jpeg[13], jpeg.readUInt16BE(14), jpeg.readUInt16BE(16)]).toEqual([1, 300, 300]);
+  });
+
   test('compress returns a smaller document', async ({ page }) => {
     await page.goto('#/compress');
     await chooseFiles(page, [pdfFile('scan.pdf', await createSolidPdf(400, 600, 2))]);
@@ -187,6 +208,24 @@ test.describe('document conversion', () => {
     expect(xml).toContain('Heading1');
     // A real page break, so the second source page starts where it did.
     expect(xml).toContain('w:type="page"');
+  });
+
+  test('Chinese text without an embedded font converts, using only this site', async ({
+    page,
+    baseURL,
+  }) => {
+    const origin = new URL(baseURL!).origin;
+    const requests: string[] = [];
+    page.on('request', (request) => requests.push(request.url()));
+
+    await openDocumentConversion(page, pdfFile('cjk.pdf', createCjkPdf()));
+    await analyzeDocument(page);
+    const markdown = await readDownload(await downloadFrom(page, /Download Markdown/i));
+
+    expect(markdown.toString('utf8')).toContain(CJK_TEXT);
+    expect(requests.some((url) => url.endsWith('.bcmap'))).toBe(true);
+    const external = requests.filter((url) => !/^(blob|data):/.test(url) && !url.startsWith(origin));
+    expect(external).toEqual([]);
   });
 
   test('a page range exports both formats in one archive', async ({ page }) => {

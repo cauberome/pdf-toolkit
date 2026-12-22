@@ -9,7 +9,7 @@ import { defineConfig, devices } from '@playwright/test';
  * rasterisation. `pdfToImages` and everything built on it — compression, crop
  * previews, thumbnails — are covered under jsdom only at the level of their
  * sizing rules, never their pixels. Chromium exercises the actual code path.
- * Firefox and WebKit remain outstanding and are tracked in TASKS.md.
+ * Firefox and WebKit remain outstanding.
  *
  * Tests run against the dev server so specs can reach engine modules directly
  * through the harness page. The production bundle is verified separately by

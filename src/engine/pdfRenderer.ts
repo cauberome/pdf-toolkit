@@ -1,17 +1,25 @@
 import { PdfSource, PageThumbnail, ImageFormat } from './types';
 import { openPdfDocument } from './pdfDocument';
 import { ProcessingError, toProcessingError } from './errors';
+import { withDpi } from './imageDpi';
+
+/** A PDF point is 1/72 inch, so a viewport scale of 1 renders at 72 DPI. */
+const POINTS_PER_INCH = 72;
+
+/** Resolutions offered for page images: one for screens, one for print. */
+export type ExportDpi = 150 | 300;
 
 /**
- * A PDF point is 1/72 inch. Rendering at 1.0 would produce 72 DPI images,
- * which look soft on any modern screen, so the "1x" preset renders at 1.5
- * (108 DPI) and "2x" at 3.0 (216 DPI).
+ * Compression renders at its own scales, separate from image export: 1 is
+ * 108 DPI and 2 is 216 DPI.
  */
 export const BASE_RENDER_SCALE = 1.5;
 
 export type RenderScale = 1 | 2;
 
-/** Viewport scale used for a given user-facing resolution preset. */
+const DEFAULT_JPEG_QUALITY = 0.92;
+
+/** Viewport scale used for a given compression scale. */
 export function renderScaleFor(scale: RenderScale): number {
   return scale * BASE_RENDER_SCALE;
 }
@@ -125,7 +133,40 @@ export async function pdfToImages(
   format: ImageFormat,
   pages: number[],
   scale: RenderScale = 1,
-  jpegQuality = 0.92,
+  jpegQuality = DEFAULT_JPEG_QUALITY,
+): Promise<Blob[]> {
+  return renderPages(source, format, pages, renderScaleFor(scale), jpegQuality);
+}
+
+/**
+ * Exports selected pages at a stated resolution, recorded in each file so it
+ * opens at the page's physical size.
+ * @param pages 0-based page indexes, exported in the order given.
+ */
+export async function exportPageImages(
+  source: PdfSource,
+  format: ImageFormat,
+  pages: number[],
+  dpi: ExportDpi,
+): Promise<Blob[]> {
+  const scale = dpi / POINTS_PER_INCH;
+  const blobs = await renderPages(source, format, pages, scale, DEFAULT_JPEG_QUALITY);
+  return Promise.all(
+    blobs.map(
+      async (blob) =>
+        new Blob([withDpi(new Uint8Array(await blob.arrayBuffer()), format, dpi)], {
+          type: blob.type,
+        }),
+    ),
+  );
+}
+
+async function renderPages(
+  source: PdfSource,
+  format: ImageFormat,
+  pages: number[],
+  viewportScale: number,
+  jpegQuality: number,
 ): Promise<Blob[]> {
   if (!pages || pages.length === 0) {
     throw new ProcessingError('INVALID_SELECTION', 'no pages selected', { fileName: source.name });
@@ -151,11 +192,13 @@ export async function pdfToImages(
       }
 
       const page = await pdfDoc.getPage(pageNum);
-      const viewport = page.getViewport({ scale: renderScaleFor(scale) });
+      const viewport = page.getViewport({ scale: viewportScale });
 
       const canvas = document.createElement('canvas');
-      canvas.width = Math.floor(viewport.width);
-      canvas.height = Math.floor(viewport.height);
+      // 612 points at 150 DPI is exactly 1275 pixels but computes to a hair
+      // less; the nudge keeps a rounding error from costing a whole pixel.
+      canvas.width = Math.floor(viewport.width + 0.001);
+      canvas.height = Math.floor(viewport.height + 0.001);
 
       // PNG keeps transparency; JPEG cannot, so it gets a white ground.
       const ctx = getCanvasContext(canvas, format === 'png', source.name);

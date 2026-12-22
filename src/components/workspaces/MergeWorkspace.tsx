@@ -6,9 +6,8 @@ import { ProgressBar } from '../common/ProgressBar';
 import { StatusAlert } from '../common/StatusAlert';
 import { Modal } from '../common/Modal';
 import { PdfSource } from '../../engine/types';
-import { readFileAsUint8Array, assertValidPdfBytes, urlTracker } from '../../engine/validation';
-import { getPdfPageCount } from '../../engine/pdfRenderer';
-import { mergePdfs } from '../../engine/pdfEngine';
+import { readFileAsUint8Array, urlTracker } from '../../engine/validation';
+import { loadPdfDocument, mergePdfs } from '../../engine/pdfEngine';
 import { downloadFile } from '../../engine/download';
 import { MERGED_FILENAME } from '../../engine/naming';
 import { toUserMessage } from '../../engine/errors';
@@ -33,19 +32,12 @@ export const MergeWorkspace: React.FC = () => {
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    const pdfFiles = files.filter(f => f.name.toLowerCase().endsWith('.pdf') || f.type === 'application/pdf');
-    if (pdfFiles.length === 0) {
-      setErrorMessage('Please select valid PDF files.');
-      return;
-    }
-
     const newPdfs: LoadedPdf[] = [];
+    const refusals: string[] = [];
 
-    for (const file of pdfFiles) {
+    for (const file of files) {
       try {
         const bytes = await readFileAsUint8Array(file);
-        assertValidPdfBytes(bytes, file.name);
-
         const id = `${file.name}-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
         const source: PdfSource = {
           id,
@@ -53,13 +45,9 @@ export const MergeWorkspace: React.FC = () => {
           bytes,
         };
 
-        let pageCount = 0;
-        try {
-          pageCount = await getPdfPageCount(source);
-        } catch {
-          // If thumbnail/page count fails, default to 1
-          pageCount = 1;
-        }
+        // Opened with the library that does the merging, so a file it cannot
+        // use is refused now rather than after the whole queue is arranged.
+        const pageCount = (await loadPdfDocument(source)).getPageCount();
 
         newPdfs.push({
           id,
@@ -68,10 +56,12 @@ export const MergeWorkspace: React.FC = () => {
           pageCount,
         });
       } catch (err) {
-        // Report the bad file but keep loading the rest of the selection.
-        setErrorMessage(toUserMessage(err));
+        // Report every bad file but keep loading the rest of the selection.
+        refusals.push(toUserMessage(err));
       }
     }
+
+    if (refusals.length > 0) setErrorMessage(refusals.join(' '));
 
     setLoadedPdfs(prev => [...prev, ...newPdfs]);
   };
