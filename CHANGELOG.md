@@ -12,8 +12,8 @@ The format follows Keep a Changelog, and this project uses semantic versioning.
   Reordering them used to duplicate one and drop the other, and removing one
   removed both.
 - Photos stored sideways with an EXIF orientation tag, as phones do, become
-  upright pages. The turn is applied on the page, so the photo's own bytes are
-  embedded unchanged.
+  upright pages. The turn is applied on the page and the photo's tag is reset
+  to upright, so nothing is re-encoded and no viewer turns it a second time.
 - Chinese, Japanese, and Korean PDFs that name a predefined character map
   instead of embedding it can be read. They were reported as scans needing OCR.
   The maps ship with the site and are fetched from it only when needed.

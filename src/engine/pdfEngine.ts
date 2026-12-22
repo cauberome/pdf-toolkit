@@ -9,7 +9,7 @@ import {
 import { PdfSource } from './types';
 import { assertValidPdfBytes, assertValidImageBytes, readFileAsUint8Array } from './validation';
 import { ProcessingError, toProcessingError } from './errors';
-import { JpegOrientation, readJpegOrientation } from './jpegOrientation';
+import { JpegOrientation, readJpegOrientation, withUprightTag } from './jpegOrientation';
 
 /**
  * Loads a PDF for processing, rejecting empty, mislabeled, damaged, encrypted,
@@ -144,8 +144,7 @@ export type EmbeddedImage = {
 /**
  * Fills a page with an embedded image, applying its orientation.
  *
- * The turn is a transformation on the page, so the photo's own bytes are
- * embedded untouched. Each matrix maps the image's unit square onto the
+ * The turn is a transformation on the page, so the photo is not re-encoded. Each matrix maps the image's unit square onto the
  * displayed width and height, in PDF space where y points up.
  */
 export function drawEmbeddedImage(page: PDFPage, embedded: EmbeddedImage): void {
@@ -233,7 +232,7 @@ export async function embedImageInPdf(pdfDoc: PDFDocument, file: File): Promise<
 
   if (format === 'jpeg') {
     try {
-      const img = await pdfDoc.embedJpg(bytes);
+      const img = await pdfDoc.embedJpg(withUprightTag(bytes));
       const orientation = readJpegOrientation(bytes);
       // 5 to 8 are the quarter turns, which swap the sides.
       return orientation >= 5
