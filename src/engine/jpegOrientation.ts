@@ -15,6 +15,40 @@ const TYPE_SHORT = 3;
 const APP1 = 0xe1;
 const START_OF_SCAN = 0xda;
 
+/** pdf-lib expects exactly one FF prefix per JPEG header marker. */
+export function stripJpegHeaderFill(bytes: Uint8Array): Uint8Array {
+  const chunks: Uint8Array[] = [];
+  let start = 0;
+  let removed = 0;
+  let offset = 2;
+  while (bytes[offset] === 0xff) {
+    const first = offset;
+    while (bytes[offset + 1] === 0xff) offset++;
+    if (offset + 1 >= bytes.length) break;
+    if (offset !== first) {
+      chunks.push(bytes.subarray(start, first));
+      removed += offset - first;
+      start = offset;
+    }
+    const marker = bytes[offset + 1];
+    if (marker === START_OF_SCAN || marker === 0xd9 || offset + 3 >= bytes.length) break;
+    const length = bytes[offset + 2] * 256 + bytes[offset + 3];
+    if (length < 2) break;
+    offset += 2 + length;
+  }
+  if (!removed) return bytes;
+
+  // pdf-lib reads the entire backing buffer, ignoring the view's offset.
+  const result = new Uint8Array(bytes.length - removed);
+  let written = 0;
+  for (const chunk of chunks) {
+    result.set(chunk, written);
+    written += chunk.length;
+  }
+  result.set(bytes.subarray(start), written);
+  return result;
+}
+
 /** A valid tag, and where its two-byte value sits in the data searched. */
 type OrientationTag = { value: JpegOrientation; offset: number; little: boolean };
 
@@ -41,6 +75,8 @@ function findOrientationTag(bytes: Uint8Array): OrientationTag | null {
   try {
     let offset = 2; // past the start-of-image marker
     while (view.getUint8(offset) === 0xff) {
+      // Keep offset on the marker prefix, past any preceding fill bytes.
+      while (bytes[offset + 1] === 0xff) offset++;
       const marker = view.getUint8(offset + 1);
       if (marker === START_OF_SCAN) return null;
       const length = view.getUint16(offset + 2);

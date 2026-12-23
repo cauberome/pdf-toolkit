@@ -37,7 +37,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
     {
       id: 'convert',
       title: 'Convert',
-      description: 'Convert JPG, PNG, or WebP images to PDF, or export PDF pages as PNG/JPEG.',
+      description: 'Convert images and iPhone photos to PDF or another format, or export PDF pages as PNG/JPEG.',
       icon: ImageIcon,
       badge: 'Two-Way',
       badgeColor: 'badge-amber',

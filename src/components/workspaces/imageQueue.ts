@@ -16,3 +16,14 @@ export function reorderById<T extends { id: string }>(items: T[], order: { id: s
   const byId = new Map(items.map((item) => [item.id, item]));
   return order.flatMap(({ id }) => byId.get(id) ?? []);
 }
+
+export const IMAGE_ACCEPT =
+  'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif';
+
+export const NO_IMAGES_MESSAGE = 'Please select valid JPG, PNG, WebP, or HEIC image files.';
+
+/** A first pass by name; the engine checks the contents. Many systems report
+ *  no type at all for HEIC, so the extension has to be enough. */
+export function looksLikeImage(file: File): boolean {
+  return /\.(jpe?g|png|webp|hei[cf])$/i.test(file.name) || file.type.startsWith('image/');
+}

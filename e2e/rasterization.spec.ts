@@ -301,8 +301,11 @@ test('draws Chinese text that depends on a predefined character map', async ({ p
 });
 
 test.describe('photo orientation', () => {
-  for (const orientation of [1, 2, 3, 4, 5, 6, 7, 8]) {
-    test(`a photo tagged ${orientation} lands the way the browser shows it`, async ({ page }) => {
+  const cases = [1, 2, 3, 4, 5, 6, 7, 8].map((orientation) => ({ orientation, padded: false }));
+  cases.push({ orientation: 6, padded: true });
+  for (const { orientation, padded } of cases) {
+    const label = padded ? '6 with fill bytes' : String(orientation);
+    test(`a photo tagged ${label} lands the way the browser shows it`, async ({ page }) => {
       const plain = await page.evaluate(() => {
         const canvas = document.createElement('canvas');
         canvas.width = 160;
@@ -315,7 +318,14 @@ test.describe('photo orientation', () => {
         });
         return canvas.toDataURL('image/jpeg', 0.95).split(',')[1];
       });
-      const tagged = withExifOrientation(fromBase64(plain), orientation);
+      let tagged = withExifOrientation(fromBase64(plain), orientation);
+      if (padded) {
+        const frame = tagged.findIndex((byte, i) => byte === 0xff && tagged[i + 1] === 0xc0);
+        expect(frame).toBeGreaterThan(2);
+        tagged = Uint8Array.of(
+          ...tagged.slice(0, 2), 0xff, ...tagged.slice(2, frame), 0xff, 0xff, 0xff, ...tagged.slice(frame),
+        );
+      }
       const base = await createSolidPdf(200, 300);
 
       const result = await page.evaluate(
@@ -364,6 +374,7 @@ test.describe('photo orientation', () => {
       );
 
       expect(new Set(result.browser.colours).size).toBe(4);
+      expect(result.browser.landscape).toBe(orientation < 5);
       expect(result.converted).toEqual(result.browser);
       expect(result.inserted).toEqual(result.browser);
     });

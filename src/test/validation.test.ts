@@ -88,6 +88,20 @@ describe('Image byte assertions', () => {
     expect(assertValidImageBytes(png, 'a.png')).toBe('png');
   });
 
+  it('recognises HEIC by its brands, and not the formats that share its container', () => {
+    const box = (...brands: string[]) =>
+      new Uint8Array([
+        0, 0, 0, 8 + brands.length * 4,
+        ...[...'ftyp', ...brands.join('')].map((c) => c.charCodeAt(0)),
+      ]);
+    expect(assertValidImageBytes(box('heic', '0000', 'mif1'), 'a.heic')).toBe('heic');
+    // Some cameras lead with the generic brand and list HEIC after it.
+    expect(assertValidImageBytes(box('mif1', '0000', 'heic'), 'a.heic')).toBe('heic');
+    for (const other of [box('avif', '0000', 'mif1'), box('qt  ', '0000', 'qt  '), box('mif1', 'heic')]) {
+      expect(() => assertValidImageBytes(other, 'a.heic')).toThrow(ProcessingError);
+    }
+  });
+
   it('rejects an empty image as EMPTY_FILE', () => {
     try {
       assertValidImageBytes(new Uint8Array(0), 'a.png');

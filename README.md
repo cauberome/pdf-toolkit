@@ -16,7 +16,7 @@ performed by JavaScript running in the tab that has the file open.
 | Merge PDFs         | `#/merge`     | Combine two or more PDFs in a chosen order into`merged.pdf`.                   |
 | Delete and reorder | `#/edit`      | Select pages to remove and reorder the ones kept. At least one page must remain. |
 | Split PDF          | `#/split`     | One file per page, or custom groups such as`1-3;4,6;7-9`.                      |
-| Convert            | `#/convert`   | JPG/PNG/WebP images into one PDF, selected PDF pages out as PNG/JPEG, or a text-based PDF into editable Word/Markdown. |
+| Convert            | `#/convert`   | Images and iPhone (HEIC) photos into one PDF or into JPG/PNG/WebP, selected PDF pages out as PNG/JPEG, or a text-based PDF into editable Word/Markdown. |
 | Compress PDF       | `#/compress`  | Automatic quality preset or best-effort target size. Rasterizes pages.           |
 | Crop PDF           | `#/crop`      | Visual top/right/bottom/left margins applied to selected pages or all pages.     |
 | Add Pages          | `#/add-pages` | Insert blank pages, every page of another PDF, or ordered images.                |
@@ -24,9 +24,27 @@ performed by JavaScript running in the tab that has the file open.
 Routes are hash-based so a direct link works on GitHub Pages without any
 server-side rewrite rules.
 
+### iPhone photos and image conversion
+
+HEIC, the format iPhones save photos in, is accepted wherever images are: Images
+to PDF, Add Pages, and the Convert workspace's **Image to Image** tab, which
+turns JPG, PNG, WebP, and HEIC files into JPG, PNG, or WebP.
+
+- Photos come out upright, and their Display P3 colours are converted to sRGB.
+- A converted file carries no EXIF data, so no location and no camera details. A
+  file already in the chosen format is passed through untouched, EXIF included.
+- JPG has no transparency, so clear areas turn white.
+- If one file cannot be read it is named, and the rest are still delivered.
+- WebP output is unavailable in browsers that cannot write it, such as Safari.
+
+HEIC is decoded by [libheif](https://github.com/strukturag/libheif), through the
+`libheif-js` package, in a web worker that is downloaded the first time a HEIC
+photo is converted. It is licensed under the LGPL-3.0; the licence is published
+with the site at `licenses/libheif.txt`.
+
 ### PDF to Word and Markdown
 
-The Convert workspace has a third tab, **PDF to Word / Markdown**, which turns a
+The Convert workspace's last tab, **PDF to Word / Markdown**, turns a
 text-based PDF into an editable document. Choose one PDF, keep **Whole PDF** or
 enter an inclusive **Page range**, press **Analyze document**, then download
 **Word**, **Markdown**, or **Both** — both formats arrive in one ZIP. The
@@ -94,8 +112,9 @@ dependencies; the lockfile is what CI installs from.
 - PDF for every tool that takes a document. Files are accepted on their byte
   signature (`%PDF` within the first 1024 bytes), not their extension, so a
   renamed file is rejected rather than silently mishandled.
-- JPG, PNG, and WebP for Images-to-PDF and for Add Pages image insertion, also
-  detected by signature (`PNG`, JPEG SOI, and `RIFF`/`WEBP`).
+- JPG, PNG, WebP, and HEIC for Images-to-PDF, Image-to-Image, and Add Pages
+  image insertion, also detected by signature (`PNG`, JPEG SOI, `RIFF`/`WEBP`,
+  and the HEIC brands of an `ftyp` box).
 
 **Output**
 
@@ -105,6 +124,7 @@ dependencies; the lockfile is what CI installs from.
   (300 DPI)**. The resolution is recorded in each file, so a page opens at its
   physical size in programs that read it. A higher setting sharpens text and
   drawings; it cannot add detail to a scan.
+- JPG, PNG, or WebP from Image-to-Image.
 - DOCX and UTF-8 Markdown from PDF-to-Word/Markdown, singly or as a pair in one
   ZIP. The Markdown is GitHub-flavored, with `<!-- Page n -->` boundaries.
 - ZIP whenever an operation produces two or more files. A single generated file
@@ -112,7 +132,8 @@ dependencies; the lockfile is what CI installs from.
 
 **Default names**
 
-`merged.pdf`, `converted-images.pdf`, `<source>-edited.pdf`,
+`merged.pdf`, `converted-images.pdf`, `<source>.jpg` / `.png` / `.webp`,
+`converted-images.zip`, `<source>-edited.pdf`,
 `<source>-part-01.pdf`, `<source>-page-001.png` / `.jpg`,
 `<source>-compressed.pdf`, `<source>-cropped.pdf`, `<source>-pages-added.pdf`,
 `<source>-split.zip`, `<source>-images.zip`, `<source>.docx`, `<source>.md`,
@@ -125,6 +146,7 @@ one-based page numbers: `report-pages-2-4.docx`, `report-pages-2-4.md`,
 Source names are sanitized before they reach a download attribute: path
 separators, characters illegal in filenames, and control characters are
 replaced, and a name with nothing recognisable left falls back to `document`.
+Images that share a name are numbered, as in `photo (2).jpg`.
 
 ## Privacy
 
@@ -144,8 +166,8 @@ replaced, and a name with nothing recognisable left falls back to `document`.
   is downloaded or redistributed and no font licence applies. The site makes
   **no third-party request of any kind** — no CDN, no font host, no analytics,
   no telemetry. After the initial page load, the only traffic is to this site
-  itself, for parts loaded on first use: the pdf.js worker, the Word writer, and
-  the character maps described above. Whatever has been used once keeps working
+  itself, for parts loaded on first use: the pdf.js worker, the Word writer, the
+  HEIC decoder, and the character maps described above. Whatever has been used once keeps working
   offline until the tab closes, unless a new document needs another map.
 - No `localStorage`, `sessionStorage`, `IndexedDB`, Cache API, service worker,
   or cookies. Nothing survives closing the tab, by design.
@@ -275,6 +297,10 @@ src/
     pdfRenderer.ts       Thumbnails, page image export, compression rendering
     imageDpi.ts          Records a resolution in an encoded PNG or JPEG
     jpegOrientation.ts   Reads which way up a photo is stored
+    imageConverter.ts    Decodes and re-encodes image files
+    heicClient.ts        Runs the HEIC decoder in a worker (heicWorker.ts)
+    heicDecoder.ts       HEIC to upright sRGB pixels, using libheif
+    heicColour.ts        Display P3 detection and conversion
     documentModel.ts     Format-neutral document model, scope, report
     layoutAnalyzer.ts    Positioned tokens to semantic blocks (no pdf.js)
     pdfTextExtractor.ts  pdf.js adapter building ExtractedDocument values

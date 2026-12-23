@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   MERGED_FILENAME,
   IMAGES_PDF_FILENAME,
+  convertedImageFilename,
+  uniqueFilenames,
   editedFilename,
   splitPartFilename,
   pageImageFilename,
@@ -97,5 +99,24 @@ describe('Output naming', () => {
   it('falls back to a default base name for unusable source names', () => {
     expect(editedFilename('')).toBe('document-edited.pdf');
     expect(splitPartFilename('???', 1, 1)).toBe('document-part-01.pdf');
+  });
+
+  it('keeps names written in any script', () => {
+    expect(editedFilename('報告.pdf')).toBe('報告-edited.pdf');
+    expect(convertedImageFilename('照片.HEIC', 'jpeg')).toBe('照片.jpg');
+  });
+
+  it('names converted images after their source', () => {
+    expect(convertedImageFilename('IMG_0001.HEIC', 'jpeg')).toBe('IMG_0001.jpg');
+    expect(convertedImageFilename('logo.png', 'webp')).toBe('logo.webp');
+    expect(convertedImageFilename('???', 'png')).toBe('document.png');
+  });
+
+  it('numbers repeated names, whatever their case', () => {
+    expect(uniqueFilenames(['a.jpg', 'A.jpg', 'a.jpg', 'b.jpg'])).toEqual([
+      'a.jpg', 'A (2).jpg', 'a (3).jpg', 'b.jpg',
+    ]);
+    const names = uniqueFilenames(['a.jpg', 'a.jpg', 'a (2).jpg']);
+    expect(new Set(names).size).toBe(3);
   });
 });

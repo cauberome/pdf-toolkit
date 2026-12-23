@@ -8,11 +8,12 @@
  */
 
 import { getBaseFilename } from './validation';
-import { ImageFormat } from './types';
+import { ImageFileFormat, ImageFormat } from './types';
 import type { ExtractionScope } from './documentModel';
 
 export const MERGED_FILENAME = 'merged.pdf';
 export const IMAGES_PDF_FILENAME = 'converted-images.pdf';
+export const CONVERTED_IMAGES_ZIP_FILENAME = 'converted-images.zip';
 
 const FALLBACK_BASE = 'document';
 const MIN_PART_DIGITS = 2;
@@ -20,11 +21,11 @@ const MIN_PAGE_DIGITS = 3;
 
 /**
  * A base name is only usable if something survives sanitisation that a person
- * would recognise as a name; `???` collapsing to `_` is not one.
+ * would recognise as a name, in any script; `???` collapsing to `_` is not one.
  */
 function safeBase(sourceName: string): string {
   const base = getBaseFilename(sourceName ?? '');
-  return /[A-Za-z0-9]/.test(base) ? base : FALLBACK_BASE;
+  return /[\p{L}\p{N}]/u.test(base) ? base : FALLBACK_BASE;
 }
 
 function pad(value: number, total: number, minDigits: number): string {
@@ -56,6 +57,28 @@ export function pageImageFilename(
 ): string {
   const extension = format === 'jpeg' ? 'jpg' : 'png';
   return `${safeBase(sourceName)}-page-${pad(pageNumber, totalPages, MIN_PAGE_DIGITS)}.${extension}`;
+}
+
+export function convertedImageFilename(sourceName: string, format: ImageFileFormat): string {
+  return `${safeBase(sourceName)}.${format === 'jpeg' ? 'jpg' : format}`;
+}
+
+/**
+ * Numbers repeated names, `photo.jpg` then `photo (2).jpg`, because an archive
+ * keeps only the last of two entries with one name. Case is ignored, as it is
+ * by the file systems of macOS and Windows.
+ */
+export function uniqueFilenames(names: string[]): string[] {
+  const used = new Set<string>();
+  return names.map((name) => {
+    const dot = name.lastIndexOf('.');
+    let candidate = name;
+    for (let n = 2; used.has(candidate.toLowerCase()); n++) {
+      candidate = `${name.slice(0, dot)} (${n})${name.slice(dot)}`;
+    }
+    used.add(candidate.toLowerCase());
+    return candidate;
+  });
 }
 
 export function splitZipFilename(sourceName: string): string {

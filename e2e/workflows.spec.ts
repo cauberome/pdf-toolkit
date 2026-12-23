@@ -9,6 +9,7 @@
 import { test, expect, type Download, type Page } from '@playwright/test';
 import JSZip from 'jszip';
 import { CJK_TEXT, createCjkPdf, createPngBytes } from '../src/test/fixtures';
+import { createHeicBytes, createTurnedHeicBytes } from '../src/test/heicFixtures';
 import { CONVERSION_FIXTURE_PAGES, createSolidPdf, createTextPdf } from './support/fixtures';
 
 type UploadFile = { name: string; mimeType: string; buffer: Buffer };
@@ -49,6 +50,41 @@ async function readDownload(download: Download): Promise<Buffer> {
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(Buffer.from(chunk));
   return Buffer.concat(chunks);
+}
+
+/** The type is left blank, as many systems report none for HEIC. */
+function heicFile(name: string, bytes: Uint8Array): UploadFile {
+  return { name, mimeType: '', buffer: Buffer.from(bytes) };
+}
+
+/** Opens an image in the page and names the colour at the middle of each quarter. */
+async function readImage(page: Page, bytes: Buffer, type: string) {
+  return page.evaluate(
+    async ([base64, mime]) => {
+      const response = await fetch(`data:${mime};base64,${base64}`);
+      const bitmap = await createImageBitmap(await response.blob());
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(bitmap, 0, 0);
+      const names: Record<string, string> = {
+        '100': 'red', '010': 'green', '001': 'blue', '110': 'yellow', '111': 'white',
+      };
+      const colours = [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]].map(([x, y]) => {
+        const pixel = ctx.getImageData(bitmap.width * x, bitmap.height * y, 1, 1).data;
+        return names[[...pixel.slice(0, 3)].map((channel) => (channel > 128 ? 1 : 0)).join('')];
+      });
+      return { size: [bitmap.width, bitmap.height], colours };
+    },
+    [bytes.toString('base64'), type],
+  );
+}
+
+async function openImageConversion(page: Page, files: UploadFile[]): Promise<void> {
+  await page.goto('#/convert');
+  await page.getByRole('tab', { name: 'Image to Image' }).click();
+  await chooseFiles(page, files);
 }
 
 /** Opens the Convert workspace on its document-conversion tab with a PDF loaded. */
@@ -173,6 +209,128 @@ test.describe('workspace workflows', () => {
 
     const download = await downloadFrom(page, /Save & Download PDF/i);
     expect(download.suggestedFilename()).toBe('contract-pages-added.pdf');
+  });
+});
+
+test.describe('iPhone photos and image conversion', () => {
+  const UPRIGHT = ['red', 'green', 'blue', 'yellow'];
+  const TURNED = ['blue', 'red', 'yellow', 'green'];
+
+  test('HEIC photos become upright PDF pages, beside other images', async ({ page }) => {
+    await page.goto('#/convert');
+    await chooseFiles(page, [
+      heicFile('IMG_1.HEIC', createHeicBytes()),
+      heicFile('IMG_2.HEIC', createTurnedHeicBytes()),
+      pngFile('three.png', createPngBytes(40, 60)),
+    ]);
+    const pdf = await readDownload(await downloadFrom(page, /Create PDF/i));
+
+    // Exported again as images, which shows what a reader of the PDF would see.
+    await page.getByRole('tab', { name: /PDF to Images/i }).click();
+    await chooseFiles(page, [pdfFile('photos.pdf', pdf)]);
+    const archive = await JSZip.loadAsync(
+      await readDownload(await downloadFrom(page, /Export 3 Images/i)),
+    );
+    const read = async (name: string) =>
+      readImage(page, await archive.file(name)!.async('nodebuffer'), 'image/png');
+
+    const upright = await read('photos-page-001.png');
+    expect(upright.colours).toEqual(UPRIGHT);
+    expect(upright.size[0]).toBeGreaterThan(upright.size[1]);
+    const turned = await read('photos-page-002.png');
+    expect(turned.colours).toEqual(TURNED);
+    expect(turned.size[0]).toBeLessThan(turned.size[1]);
+  });
+
+  test('a HEIC photo can be added to an existing PDF', async ({ page }) => {
+    await page.goto('#/add-pages');
+    await chooseFiles(page, [pdfFile('base.pdf', await createSolidPdf(200, 300, 1))]);
+    await page.getByRole('tab', { name: /Import Images/i }).click();
+    await page
+      .locator('#add-images-dropzone input[type="file"]')
+      .setInputFiles([heicFile('IMG_1.HEIC', createHeicBytes())]);
+
+    const download = await downloadFrom(page, /Save & Download PDF/i);
+    expect(download.suggestedFilename()).toBe('base-pages-added.pdf');
+  });
+
+  for (const [format, extension, button] of [
+    ['jpeg', 'jpg', 'JPG'],
+    ['png', 'png', 'PNG'],
+    ['webp', 'webp', 'WebP'],
+  ]) {
+    test(`a HEIC photo converts to ${button}`, async ({ page }) => {
+      await openImageConversion(page, [heicFile('IMG_1.HEIC', createTurnedHeicBytes())]);
+      await page.getByLabel('Convert to').selectOption(format);
+      const download = await downloadFrom(page, new RegExp(`Convert 1 image to ${button}`));
+
+      expect(download.suggestedFilename()).toBe(`IMG_1.${extension}`);
+      const bytes = await readDownload(download);
+      const signature = { jpeg: 'ffd8ff', png: '89504e', webp: '524946' }[format];
+      expect(bytes.toString('hex', 0, 3)).toBe(signature);
+      const image = await readImage(page, bytes, `image/${format}`);
+      expect(image).toMatchObject({ size: [80, 160], colours: TURNED });
+    });
+  }
+
+  test('one bad photo is named and the rest still arrive', async ({ page }) => {
+    await openImageConversion(page, [
+      heicFile('cut.HEIC', createHeicBytes().slice(0, 300)),
+      heicFile('IMG_1.HEIC', createHeicBytes()),
+      heicFile('IMG_1.HEIC', createTurnedHeicBytes()),
+      pngFile('clear.png', createPngBytes(20, 20, 0)),
+    ]);
+    const archive = await JSZip.loadAsync(
+      await readDownload(await downloadFrom(page, /Convert 4 images to JPG/)),
+    );
+
+    await expect(page.getByText(/"cut.HEIC" could not be decoded/)).toBeVisible();
+    expect(Object.keys(archive.files)).toEqual(['IMG_1.jpg', 'IMG_1 (2).jpg', 'clear.jpg']);
+    const read = async (name: string) =>
+      readImage(page, await archive.file(name)!.async('nodebuffer'), 'image/jpeg');
+    expect((await read('IMG_1.jpg')).colours).toEqual(UPRIGHT);
+    expect((await read('IMG_1 (2).jpg')).colours).toEqual(TURNED);
+    // JPG has no transparency; clear areas turn white, not black.
+    expect((await read('clear.jpg')).colours).toEqual(['white', 'white', 'white', 'white']);
+  });
+
+  test('a file already in the chosen format is passed through untouched', async ({ page }) => {
+    const original = Buffer.from(createPngBytes(20, 20));
+    await openImageConversion(page, [pngFile('same.png', original)]);
+    await page.getByLabel('Convert to').selectOption('png');
+    const bytes = await readDownload(await downloadFrom(page, /Convert 1 image to PNG/));
+    expect(bytes.equals(original)).toBe(true);
+  });
+
+  test('the decoder is fetched only for HEIC, and only from this site', async ({
+    page,
+    baseURL,
+  }) => {
+    const origin = new URL(baseURL!).origin;
+    const requests: string[] = [];
+    page.on('request', (request) => requests.push(request.url()));
+    const decoder = () => requests.filter((url) => /heicWorker|libheif/i.test(url));
+
+    await openImageConversion(page, [pngFile('a.png', createPngBytes(20, 20))]);
+    await downloadFrom(page, /Convert 1 image to JPG/);
+    expect(decoder()).toEqual([]);
+
+    await chooseFiles(page, [heicFile('b.HEIC', createHeicBytes())]);
+    await downloadFrom(page, /Convert 2 images to JPG/);
+    expect(decoder().length).toBeGreaterThan(0);
+    const external = requests.filter((url) => !/^(blob|data):/.test(url) && !url.startsWith(origin));
+    expect(external).toEqual([]);
+  });
+
+  test('a decoder that cannot be downloaded says so, and a retry works', async ({ page }) => {
+    await page.route(/heicWorker/, (route) => route.abort());
+    await openImageConversion(page, [heicFile('IMG_1.HEIC', createHeicBytes())]);
+    await page.getByRole('button', { name: /Convert 1 image to JPG/ }).click();
+    await expect(page.getByText(/decoder, which could not be loaded/)).toBeVisible();
+
+    await page.unroute(/heicWorker/);
+    const download = await downloadFrom(page, /Convert 1 image to JPG/);
+    expect(download.suggestedFilename()).toBe('IMG_1.jpg');
   });
 });
 
@@ -362,7 +520,7 @@ test.describe('deployment shape', () => {
       expect(overflow, `horizontal overflow on "${route || 'dashboard'}"`).toBeLessThanOrEqual(1);
     }
 
-    // The Convert workspace is checked with its widest tab selected: three
+    // The Convert workspace is checked with its widest tab selected: four
     // tabs, one of them long, is exactly the row that tips over first.
     await page.goto('#/convert');
     await page.getByRole('tab', { name: /PDF to Word.*Markdown/i }).click();

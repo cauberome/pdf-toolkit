@@ -41,6 +41,12 @@ export interface ProcessingProgress {
 
 export type ImageFormat = 'png' | 'jpeg';
 
+/** Formats an image file can be converted to. */
+export type ImageFileFormat = 'png' | 'jpeg' | 'webp';
+
+/** Formats an image file can be read from. */
+export type ImageInputFormat = ImageFileFormat | 'heic';
+
 export type CompressionPreset = 'quality' | 'balanced' | 'smallest';
 
 export type CompressionOptions =

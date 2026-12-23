@@ -1,12 +1,21 @@
 import React, { useState } from 'react';
-import { Image as ImageIcon, FileText, FileType2, Download, RotateCcw } from 'lucide-react';
+import { Image as ImageIcon, Images, FileText, FileType2, Download, RotateCcw } from 'lucide-react';
 import { Dropzone } from '../common/Dropzone';
 import { OrderedFileList, FileListItem } from '../common/OrderedFileList';
 import { ThumbnailGrid, PageItem } from '../common/ThumbnailGrid';
 import { ProgressBar } from '../common/ProgressBar';
 import { StatusAlert } from '../common/StatusAlert';
 import { Modal } from '../common/Modal';
-import { QueuedImage, queueImages, reorderById } from './imageQueue';
+import {
+  IMAGE_ACCEPT,
+  looksLikeImage,
+  NO_IMAGES_MESSAGE,
+  QueuedImage,
+  queueImages,
+  reorderById,
+} from './imageQueue';
+import { ImageConversionPanel } from './ImageConversionPanel';
+import { useImageConversion } from './useImageConversion';
 import { PdfDocumentConversionPanel } from './PdfDocumentConversionPanel';
 import { PdfSource, ImageFormat } from '../../engine/types';
 import { readFileAsUint8Array, assertValidPdfBytes, urlTracker } from '../../engine/validation';
@@ -17,13 +26,16 @@ import { IMAGES_PDF_FILENAME, pageImageFilename, imagesZipFilename } from '../..
 import { toUserMessage } from '../../engine/errors';
 
 export const ConvertWorkspace: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'img2pdf' | 'pdf2img' | 'pdf2doc'>('img2pdf');
+  const [activeTab, setActiveTab] = useState<'img2pdf' | 'img2img' | 'pdf2img' | 'pdf2doc'>('img2pdf');
 
   // --- Images to PDF State ---
   const [imageFiles, setImageFiles] = useState<QueuedImage[]>([]);
   const [isConvertingImg, setIsConvertingImg] = useState(false);
   const [imgProgress, setImgProgress] = useState(0);
   const [imgMessage, setImgMessage] = useState('');
+
+  // --- Image to Image State (owned here so tab switches preserve queue & run) ---
+  const imageConversion = useImageConversion();
 
   // --- PDF to Images State ---
   const [pdfSource, setPdfSource] = useState<PdfSource | null>(null);
@@ -47,22 +59,9 @@ export const ConvertWorkspace: React.FC = () => {
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    const validImages: File[] = [];
-    for (const file of files) {
-      const ext = file.name.toLowerCase();
-      if (
-        ext.endsWith('.jpg') ||
-        ext.endsWith('.jpeg') ||
-        ext.endsWith('.png') ||
-        ext.endsWith('.webp') ||
-        file.type.startsWith('image/')
-      ) {
-        validImages.push(file);
-      }
-    }
-
+    const validImages = files.filter(looksLikeImage);
     if (validImages.length === 0) {
-      setErrorMessage('Please select valid JPG, PNG, or WebP image files.');
+      setErrorMessage(NO_IMAGES_MESSAGE);
       return;
     }
 
@@ -112,7 +111,7 @@ export const ConvertWorkspace: React.FC = () => {
   };
 
   // -------------------------------------------------------------
-  // TAB 2: PDF to Images Handlers
+  // TAB 3: PDF to Images Handlers
   // -------------------------------------------------------------
   const handlePdfSelected = async (files: File[]) => {
     if (files.length === 0) return;
@@ -248,8 +247,8 @@ export const ConvertWorkspace: React.FC = () => {
     status: 'ready',
   }));
 
-  // The document-conversion tab owns its file, its analysis, and its own reset
-  // control, so the workspace reset must not claim to speak for it.
+  // The image and document conversion tabs own their files and their own reset
+  // controls, so the workspace reset must not claim to speak for them.
   const hasContent =
     activeTab === 'img2pdf'
       ? imageFiles.length > 0
@@ -269,8 +268,8 @@ export const ConvertWorkspace: React.FC = () => {
           <div>
             <h1 className="workspace-title">Convert Document & Images</h1>
             <p className="workspace-subtitle">
-              Convert image files into PDF, extract PDF pages as crisp images, or turn a
-              text-based PDF into an editable Word or Markdown document.
+              Convert images into PDF or another image format, extract PDF pages as crisp
+              images, or turn a text-based PDF into an editable Word or Markdown document.
             </p>
           </div>
         </div>
@@ -303,6 +302,21 @@ export const ConvertWorkspace: React.FC = () => {
         >
           <ImageIcon size={18} />
           <span>Images to PDF</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'img2img'}
+          className={`convert-tab ${activeTab === 'img2img' ? 'active' : ''}`}
+          onClick={() => {
+            setActiveTab('img2img');
+            setErrorMessage(null);
+            setSuccessMessage(null);
+          }}
+        >
+          <Images size={18} />
+          <span>Image to Image</span>
         </button>
 
         <button
@@ -343,9 +357,9 @@ export const ConvertWorkspace: React.FC = () => {
           <div className="tab-pane">
             <Dropzone
               onFilesSelected={handleImagesSelected}
-              accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+              accept={IMAGE_ACCEPT}
               multiple={true}
-              title="Drop JPG, PNG, or WebP images here"
+              title="Drop JPG, PNG, WebP, or iPhone (HEIC) photos here"
               subtitle="Combine images into a single formatted PDF"
               disabled={isConvertingImg}
             />
@@ -382,7 +396,14 @@ export const ConvertWorkspace: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 2: PDF to Images */}
+        {/* TAB 2: Image to Image */}
+        {activeTab === 'img2img' && (
+          <div className="tab-pane">
+            <ImageConversionPanel state={imageConversion} />
+          </div>
+        )}
+
+        {/* TAB 3: PDF to Images */}
         {activeTab === 'pdf2img' && (
           <div className="tab-pane">
             {!pdfSource ? (
@@ -465,7 +486,7 @@ export const ConvertWorkspace: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 3: PDF to Word / Markdown */}
+        {/* TAB 4: PDF to Word / Markdown */}
         {activeTab === 'pdf2doc' && (
           <div className="tab-pane">
             <PdfDocumentConversionPanel />
@@ -547,7 +568,7 @@ export const ConvertWorkspace: React.FC = () => {
           border-radius: var(--radius-md);
           border: 1px solid var(--border-subtle);
           width: fit-content;
-          /* Three tabs, one of them long, are wider than a phone. The row
+          /* Four tabs, one of them long, are wider than a phone. The row
              wraps rather than pushing the whole page sideways; nothing is
              hidden, so every tab stays reachable. */
           max-width: 100%;

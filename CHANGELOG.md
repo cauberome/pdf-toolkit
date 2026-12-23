@@ -6,8 +6,20 @@ The format follows Keep a Changelog, and this project uses semantic versioning.
 
 ## [Unreleased]
 
+### Added
+
+- iPhone photos (HEIC) are accepted in Images to PDF and Add Pages. They come
+  out upright, with their Display P3 colours converted to sRGB. The decoder
+  (`libheif-js`, LGPL-3.0) runs in a worker and is downloaded from this site
+  only when a HEIC photo is first converted.
+- Convert has an Image to Image tab, which turns JPG, PNG, WebP, and HEIC files
+  into JPG, PNG, or WebP, singly or as a ZIP. A file that cannot be read is
+  named and the rest are still delivered.
+
 ### Fixed
 
+- Images to PDF and Add Pages now accept JPEG photos with fill bytes between
+  header segments. These photos were previously reported as damaged.
 - Images that share a file name are now independent in Convert and Add Pages.
   Reordering them used to duplicate one and drop the other, and removing one
   removed both.
@@ -23,6 +35,8 @@ The format follows Keep a Changelog, and this project uses semantic versioning.
 
 ### Changed
 
+- Output names keep source names written in any script. A file named only in,
+  say, Chinese used to be saved as `document`.
 - PDF-to-Images offers Screen (150 DPI) and Print (300 DPI) in place of 1x and
   2x, whose labels understated the 108 and 216 DPI they rendered at. The
   resolution is recorded in each PNG and JPEG. Compression is unchanged.

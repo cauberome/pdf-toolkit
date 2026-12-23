@@ -32,9 +32,28 @@ function pdfCMaps(): Plugin {
   };
 }
 
+/**
+ * Ships the licence of the bundled HEIC decoder, which its terms (LGPL-3.0)
+ * require to travel with it.
+ */
+function heicDecoderLicence(): Plugin {
+  return {
+    name: 'heic-decoder-licence',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'licenses/libheif.txt',
+        source: readFileSync(
+          new URL('./node_modules/libheif-js/libheif-wasm/LICENSE', import.meta.url),
+        ),
+      });
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react(), pdfCMaps()],
+  plugins: [react(), pdfCMaps(), heicDecoderLicence()],
   base: './',
   test: {
     globals: true,
@@ -60,7 +79,9 @@ export default defineConfig({
     ],
   },
   optimizeDeps: {
-    include: ['pdfjs-dist'],
+    // The decoder is named because only a worker imports it: discovering it on
+    // first use would make the dev server reload the page.
+    include: ['pdfjs-dist', 'libheif-js/libheif-wasm/libheif-bundle.mjs'],
   },
   build: {
     target: 'esnext',

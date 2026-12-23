@@ -6,10 +6,11 @@ import {
   popGraphicsState,
   pushGraphicsState,
 } from 'pdf-lib';
-import { PdfSource } from './types';
+import { ImageInputFormat, PdfSource } from './types';
+import { encodeCanvas, imageToCanvas } from './imageConverter';
 import { assertValidPdfBytes, assertValidImageBytes, readFileAsUint8Array } from './validation';
 import { ProcessingError, toProcessingError } from './errors';
-import { JpegOrientation, readJpegOrientation, withUprightTag } from './jpegOrientation';
+import { JpegOrientation, readJpegOrientation, stripJpegHeaderFill, withUprightTag } from './jpegOrientation';
 
 /**
  * Loads a PDF for processing, rejecting empty, mislabeled, damaged, encrypted,
@@ -144,8 +145,9 @@ export type EmbeddedImage = {
 /**
  * Fills a page with an embedded image, applying its orientation.
  *
- * The turn is a transformation on the page, so the photo is not re-encoded. Each matrix maps the image's unit square onto the
- * displayed width and height, in PDF space where y points up.
+ * The turn is a transformation on the page, so the photo is not re-encoded.
+ * Each matrix maps the image's unit square onto the displayed width and height,
+ * in PDF space where y points up.
  */
 export function drawEmbeddedImage(page: PDFPage, embedded: EmbeddedImage): void {
   const { width: w, height: h, image, orientation } = embedded;
@@ -166,56 +168,28 @@ export function drawEmbeddedImage(page: PDFPage, embedded: EmbeddedImage): void 
 }
 
 /**
- * Rasterises an image through a canvas so formats pdf-lib cannot embed
- * directly (WebP, and PNG variants it rejects) still become PDF pages.
+ * Redraws an image so formats pdf-lib cannot embed directly (WebP, HEIC, and
+ * PNG variants it rejects) still become PDF pages. HEIC is only used for
+ * photos, which as PNG would be many times larger than the original.
  */
-async function embedViaCanvas(pdfDoc: PDFDocument, file: File): Promise<EmbeddedImage> {
-  return new Promise<EmbeddedImage>((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-
-    const fail = (err: unknown) => {
-      URL.revokeObjectURL(url);
-      reject(toProcessingError(err, 'IMAGE_DECODE_FAILED', file.name));
-    };
-
-    img.onload = () => {
-      try {
-        URL.revokeObjectURL(url);
-        const canvas = document.createElement('canvas');
-        canvas.width = img.naturalWidth || img.width;
-        canvas.height = img.naturalHeight || img.height;
-
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          throw new ProcessingError('IMAGE_DECODE_FAILED', 'canvas 2D context unavailable', {
-            fileName: file.name,
-          });
-        }
-        ctx.drawImage(img, 0, 0);
-
-        canvas.toBlob(async (blob) => {
-          try {
-            if (!blob) {
-              throw new ProcessingError('IMAGE_DECODE_FAILED', 'canvas produced no blob', {
-                fileName: file.name,
-              });
-            }
-            const pngBuffer = await blob.arrayBuffer();
-            const embeddedImg = await pdfDoc.embedPng(new Uint8Array(pngBuffer));
-            resolve({ width: canvas.width, height: canvas.height, image: embeddedImg, orientation: 1 });
-          } catch (err) {
-            reject(toProcessingError(err, 'IMAGE_DECODE_FAILED', file.name));
-          }
-        }, 'image/png');
-      } catch (err) {
-        fail(err);
-      }
-    };
-
-    img.onerror = () => fail(new Error('image failed to load'));
-    img.src = url;
-  });
+async function embedViaCanvas(
+  pdfDoc: PDFDocument,
+  file: File,
+  bytes: Uint8Array,
+  format: ImageInputFormat,
+): Promise<EmbeddedImage> {
+  const canvas = await imageToCanvas(file, bytes, format);
+  const { width, height } = canvas;
+  const encoding = format === 'heic' ? 'jpeg' : 'png';
+  try {
+    const blob = await encodeCanvas(canvas, encoding, file.name);
+    const encoded = new Uint8Array(await blob.arrayBuffer());
+    const image =
+      encoding === 'jpeg' ? await pdfDoc.embedJpg(encoded) : await pdfDoc.embedPng(encoded);
+    return { width, height, image, orientation: 1 };
+  } catch (err) {
+    throw toProcessingError(err, 'IMAGE_DECODE_FAILED', file.name);
+  }
 }
 
 /**
@@ -232,7 +206,7 @@ export async function embedImageInPdf(pdfDoc: PDFDocument, file: File): Promise<
 
   if (format === 'jpeg') {
     try {
-      const img = await pdfDoc.embedJpg(withUprightTag(bytes));
+      const img = await pdfDoc.embedJpg(stripJpegHeaderFill(withUprightTag(bytes)));
       const orientation = readJpegOrientation(bytes);
       // 5 to 8 are the quarter turns, which swap the sides.
       return orientation >= 5
@@ -252,11 +226,11 @@ export async function embedImageInPdf(pdfDoc: PDFDocument, file: File): Promise<
     }
   }
 
-  return await embedViaCanvas(pdfDoc, file);
+  return await embedViaCanvas(pdfDoc, file, bytes, format);
 }
 
 /**
- * Converts an ordered list of JPG, PNG, or WebP images into a single PDF.
+ * Converts an ordered list of JPG, PNG, WebP, or HEIC images into a single PDF.
  * Each image becomes one page sized to the image's displayed pixel dimensions, so
  * aspect ratio is preserved and nothing is cropped or letterboxed.
  */

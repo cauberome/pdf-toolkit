@@ -15,6 +15,9 @@ export type ProcessingErrorCode =
   | 'NO_PAGES'
   | 'UNSUPPORTED_IMAGE'
   | 'IMAGE_DECODE_FAILED'
+  | 'UNSUPPORTED_HDR'
+  | 'FILE_READ_FAILED'
+  | 'DECODER_UNAVAILABLE'
   | 'PAGE_OUT_OF_RANGE'
   | 'INVALID_SELECTION'
   | 'NO_EXTRACTABLE_TEXT'
@@ -58,7 +61,7 @@ export function isProcessingError(value: unknown): value is ProcessingError {
 
 const ENCRYPTED_PATTERN = /encrypt|password|permission denied to open/i;
 const MEMORY_PATTERN =
-  /array buffer allocation failed|out of memory|invalid (string|array) length|allocation size overflow|maximum call stack/i;
+  /^Aborted\(|array buffer allocation failed|out of memory|invalid (string|array) length|allocation size overflow|maximum call stack/i;
 
 function rawMessageOf(value: unknown): string {
   if (value instanceof Error) return value.message;
@@ -101,8 +104,12 @@ const MESSAGES: Record<ProcessingErrorCode, (subject: string) => string> = {
   ENCRYPTED_PDF: (s) =>
     `${s} is password-protected. Remove the password in another program, then try again.`,
   NO_PAGES: (s) => `${s} contains no pages, so there is nothing to process.`,
-  UNSUPPORTED_IMAGE: (s) => `${s} is not a supported image. Use JPG, PNG, or WebP files.`,
+  UNSUPPORTED_IMAGE: (s) => `${s} is not a supported image. Use JPG, PNG, WebP, or HEIC files.`,
   IMAGE_DECODE_FAILED: (s) => `${s} could not be decoded. The image may be damaged.`,
+  UNSUPPORTED_HDR: (s) => `${s} uses unsupported HDR (PQ or HLG). Export an SDR copy and try again.`,
+  FILE_READ_FAILED: (s) => `${s} could not be read. Select the file again and retry.`,
+  DECODER_UNAVAILABLE: (s) =>
+    `${s} needs the HEIC photo decoder, which could not be loaded. Check your connection, then try again.`,
   PAGE_OUT_OF_RANGE: (s) => `A selected page does not exist in ${s}. Check the page numbers.`,
   INVALID_SELECTION: (s) => `The current selection for ${s} is not valid. Adjust it and try again.`,
   NO_EXTRACTABLE_TEXT: (s) =>

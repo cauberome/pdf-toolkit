@@ -17,7 +17,14 @@ import {
 } from '../../engine/validation';
 import { getPdfPageCount } from '../../engine/pdfRenderer';
 import { toUserMessage } from '../../engine/errors';
-import { QueuedImage, queueImages, reorderById } from './imageQueue';
+import {
+  IMAGE_ACCEPT,
+  looksLikeImage,
+  NO_IMAGES_MESSAGE,
+  QueuedImage,
+  queueImages,
+  reorderById,
+} from './imageQueue';
 
 type AdditionKind = 'blank' | 'pdf' | 'images';
 
@@ -93,22 +100,10 @@ export const AddPagesWorkspace: React.FC = () => {
 
   const handleImagesSelected = (files: File[]) => {
     setError(null);
-    const validImages: File[] = [];
-    for (const file of files) {
-      const ext = file.name.toLowerCase();
-      if (
-        ext.endsWith('.jpg') ||
-        ext.endsWith('.jpeg') ||
-        ext.endsWith('.png') ||
-        ext.endsWith('.webp') ||
-        file.type.startsWith('image/')
-      ) {
-        validImages.push(file);
-      }
-    }
+    const validImages = files.filter(looksLikeImage);
 
     if (validImages.length === 0) {
-      setError('Please select valid JPG, PNG, or WebP image files.');
+      setError(NO_IMAGES_MESSAGE);
       return;
     }
 
@@ -407,9 +402,9 @@ export const AddPagesWorkspace: React.FC = () => {
               <div className="mode-details-box">
                 <Dropzone
                   onFilesSelected={handleImagesSelected}
-                  accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                  accept={IMAGE_ACCEPT}
                   multiple={true}
-                  title="Drop JPG, PNG, or WebP images here"
+                  title="Drop JPG, PNG, WebP, or iPhone (HEIC) photos here"
                   subtitle="Each image will become a formatted page"
                   disabled={busy}
                   id="add-images-dropzone"

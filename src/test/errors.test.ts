@@ -60,6 +60,7 @@ describe('Typed processing errors', () => {
       'NO_PAGES',
       'UNSUPPORTED_IMAGE',
       'IMAGE_DECODE_FAILED',
+      'DECODER_UNAVAILABLE',
       'PAGE_OUT_OF_RANGE',
       'INVALID_SELECTION',
       'NO_EXTRACTABLE_TEXT',
