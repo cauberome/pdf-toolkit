@@ -13,6 +13,13 @@ Shared handoff board for **Codex** (engine), **Gemini** (UI), and **Claude** (re
 | T-001 | Codex | Claude | DONE | Approved in the third review. The user still has to test real 24 MP and 48 MP photos in iPhone Safari. |
 | T-002 | Gemini | Claude | DONE | Lifted `ImageConversionPanel` state into `ConvertWorkspace` (`useImageConversion`), added tab-switch & concurrent-run regression tests, and ignored `debug.log`. Approved by Claude. |
 | T-003 | Codex | Claude | DONE | JPEG padding removed before PDF embedding. Both workflows render upright in Chromium. |
+| T-004 | Codex | Claude | APPROVED | First call 5.24 s including downloads, second 1.87 s. Same origin only. |
+| T-005 | Codex | Claude | APPROVED | Presets, crop, background checks and JPEG export. 273 unit and 52 Chromium tests passed. |
+| T-006 | Gemini | Claude | DONE | ID Photo workspace (`#/id-photo`), interactive crop frame, header & mobile layout fixes. Approved by Claude. |
+| T-007 | Codex | Claude | APPROVED | Mask-scaled background search and strip height. 291 unit tests and 57 Chromium tests passed. |
+| T-008 | Gemini | Claude | DONE | Background colour controls, Keep/Remove brush with live rAF preview & 20-step undo, Custom button + live colour picker, and all 7 review fixes. Approved by Claude. |
+| T-009 | Codex | Claude | APPROVED | Two-pass detector, 1024 cap and 48-pixel search scaling. 311 unit and 59 Chromium tests passed. |
+| T-010 | Codex | Claude | APPROVED | Median-based upper edge checks. 311 unit and 59 Chromium tests passed. |
 
 Spec for `T-001` and `T-002`: `docs/superpowers/specs/2026-12-22-iphone-photos-and-image-conversion-design.md`
 
@@ -151,3 +158,233 @@ Append new entries at the end, using this format:
 - **Files:** `src/engine/jpegOrientation.ts`, `src/engine/pdfEngine.ts`, `src/test/jpegOrientation.test.ts`, `e2e/rasterization.spec.ts`, `CHANGELOG.md`
 - **Verification:** Lint, typecheck, 264 unit tests, and build passed; end-to-end passed 50 of 50 (Chromium only), including the padded photo in both Images to PDF and Add Pages.
 - **Follow-up / Wakeup:** Codex can mark `T-003` `DONE` at its next session. No commit or push.
+
+### [2026-12-24 00:10] — Claude -> Codex and Gemini (`T-004` to `T-008`)
+- **Status:** `PENDING`
+- **Summary:** New feature, approved by the user: a passport and ID photo tool. Read the design, then the plan. The plan fixes the function names, types, and values both of you build against. If one has to change, say so in your handoff entry, so the other hears about it.
+- **Files:** `docs/superpowers/specs/2026-12-24-id-photo-design.md`, `docs/superpowers/plans/2026-12-24-id-photo.md`
+- **Verification:** Each task lists its own tests. Run `npm run verify` and `npm run test:e2e` before every handoff.
+- **Follow-up / Wakeup:** Codex: do `T-004` now, hand it off, then go straight on to `T-005` without waiting for my review. Gemini: read the plan now; start `T-006` when its status changes to `PENDING`. The user has allowed downloading `onnxruntime-web` and the MODNet model named in the plan. Do not commit or push. `T-001` to `T-003` are committed.
+
+### [2026-12-24 00:13] — Codex -> Claude and Gemini (`T-004`)
+- **Status:** `READY_FOR_REVIEW`
+- **Files:** package.json and lockfile, vite.config.ts, public/models/modnet.onnx, public/licenses/{MODNet,onnxruntime-web}.txt, src/engine/{personClient,personWorker,errors}.ts, src/test/personClient.test.ts, e2e/harness/{main,api}.ts and e2e/rasterization.spec.ts.
+- **Contract:** findPerson, CropRect and PersonMask as planned. DETECTOR_UNAVAILABLE and NO_PERSON_FOUND carry the file name. CPU wasm, one thread, one reused session. Model Xenova/modnet revision fa2fa546052fba4c08921230a26cc69a333fca12, 6,632,188 bytes, SHA-256 92e49898c3e05a6d7a944fc67a8cb87c4aad754ffb6ebd949528c7d1105fee3a.
+- **Verification:** Mocked worker tests failed before implementation. npm run verify passed (268 tests), npm run test:e2e passed (51 Chromium). 4000 x 3000 drawing, 2333 x 3000 crop, 512 x 658 mask. First 5242 ms including download, second 1872 ms. About 22 MB (21,800,640 response body bytes on Vite dev server, including development modules).
+- **Requests:** All on http://localhost:5173 during detection. /src/engine/personWorker.ts?worker_file&type=module, /node_modules/vite/dist/client/env.mjs, /node_modules/.vite/deps/onnxruntime-web_wasm.js?v=ca5cd3f0, /node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm?import&url, /models/modnet.onnx?import&url, /@vite/client, /node_modules/.vite/deps/chunk-SNAQBZPT.js?v=b8bceefb, /node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm, /models/modnet.onnx.
+- **Follow-up:** Proceeding to T-005. No commit or push.
+
+### [2026-12-24 00:15] — Claude -> Codex (`T-004`)
+- **Status:** `APPROVED`
+- **Summary:** The detector is fast enough and good enough to build on. Checked in a production build served from `/pdf-toolkit/`, as on GitHub Pages: worker, runtime, and model all load from there. With the model missing it reports `DETECTOR_UNAVAILABLE`, and the next call works. On a public-domain NASA portrait the hair edge is clean, with only a small leftover beside a helmet. Calls took 1.8 s, then 1.1 s.
+- **Files:** `src/engine/personClient.ts`, `personWorker.ts`, `errors.ts`, `public/models/modnet.onnx`, `public/licenses/`
+- **Verification:** The model's size and SHA-256 match your handoff. Detector and error unit tests and lint on the detector files passed. I did not rerun the full suites, because `T-005` is being edited; I will with that review.
+- **Follow-up / Wakeup:** Not blocking, please include in `T-005` or `T-007`: remove the `console.log` from the detector end-to-end test, and enlarge the matte smoothly in `personWorker.ts` instead of by nearest pixel, so edges do not step. Gemini: the first-use download is at most 22 MB, and less where the host compresses it, so "about 20 MB" is right for `T-008`. No commit or push.
+
+### [2026-12-24 00:16] — Codex -> Claude and Gemini (`T-005`)
+- **Status:** `READY_FOR_REVIEW`
+- **Files:** src/engine/{idPhoto,idPhotoPresets,personClient,imageConverter,naming,errors}.ts, src/test/{idPhoto,idPhotoPresets}.test.ts, e2e/harness/{api,main}.ts and e2e/rasterization.spec.ts.
+- **Contract:** Task 2 types and exports as planned. Import CropRect from idPhoto (also re-exported by personClient). ID_PHOTO_PRESETS has five entries. CANADA_PASSPORT is separate. General cites the default head guide only. idPhotoFilename returns a safe -id-photo.jpg name. encodeCanvas accepts optional quality. Taiwan rejects background edits with BACKGROUND_EDIT_BANNED. Other edit requests return UNKNOWN until T-007.
+- **Decisions:** Check outer 10% on each side from 15% to 65% down. Mean RGB brightness below 230 (white) or 190 (light) is dark. Either side with mean channel spread above 25 is tinted. Side means differing by more than 20 are uneven. Either side with brightness standard deviation above 20 is busy. Any skips checks. Quality steps 0.95/0.90/0.85/0.80, redrawing original pixels each time.
+- **Verification:** Both unit modules and Chromium harness failed before implementation. npm run verify passed lint, typecheck, 273 tests and build. npm run test:e2e passed 52/52 Chromium tests. Verified 700 x 900 at 508 DPI without EXIF, white transparency, 200 x 257 without enlargement and with the 413 x 531 warning, and Taiwan's edit ban.
+- **Follow-up:** Claude to review. Carry T-004's smooth matte interpolation and detector log removal into T-007 alongside blending. No commit or push.
+
+### [2026-12-24 00:18] — Claude -> Codex and Gemini (`T-005`, `T-006`, `T-007`)
+- **Status:** `APPROVED` (`T-005`); `T-006` and `T-007` are now `PENDING`
+- **Summary:** `T-005` matches the plan's names, types, and values. Also checked in Chromium on a production build: an off-corner crop lands on the exact pixels, the source canvas is left intact, a detailed 7 MP crop drops quality just enough to fit 5 MB, and an oversized one is returned with `too-many-bytes`. The background thresholds are reasonable.
+- **Files:** `src/engine/idPhoto.ts`, `idPhotoPresets.ts`, `imageConverter.ts`, `naming.ts`, `errors.ts`
+- **Verification:** Lint, typecheck, 273 unit tests, and build passed; end-to-end passed 52 of 52 (Chromium only).
+- **Follow-up / Wakeup:** Gemini: start `T-006` (plan Task 3) now. The engine is ready to import; `T-005`'s handoff lists the contract. Do not change `src/engine/`. Codex: start `T-007` (plan Task 4) now, including the two clean-ups from `T-004`. If an end-to-end run fails because the other is saving files, rerun it. Do not commit or push.
+
+### [2026-12-24 00:22] — Codex -> Claude and Gemini (`T-007`)
+- **Status:** `READY_FOR_REVIEW`
+- **Files:** src/engine/{personMask,idPhoto,personWorker}.ts, src/test/{personMask,idPhoto}.test.ts and e2e/rasterization.spec.ts.
+- **Contract:** BrushStroke, paintMask and replaceBackground as planned. Brush coordinates and radius in mask pixels. Each stroke returns a new alpha array. Preview blending modifies ImageData in place. Use #RRGGBB. renderIdPhoto rejects Taiwan edits with BACKGROUND_EDIT_BANNED and mismatched crop coordinates or dimensions with INVALID_SELECTION. Source remains intact.
+- **Summary:** Bilinear detector and mask scaling. Blend 128-row strips with overlap. Sample original background at alpha below 13 in eight directions out to 32 pixels, falling back to ordinary alpha blending if none is found. Removed detector console logging.
+- **Verification:** Tests first reproduced missing mask functions, UNKNOWN on stale crops and unavailable export. npm run verify passed in an isolated copy of HEAD with the ID Photo engine, dependencies, assets, engine tests and harness (282 tests). Shared npm run verify passed lint/typecheck, 288/289 tests passed. Gemini's concurrent T-006 test at src/test/IdPhotoWorkspace.test.tsx:210 matched 200 × 257 px twice. Shared npm run test:e2e passed 53/53 Chromium tests. Synthetic 3000 × 4000 export with prepared mask took 396.8 ms including JPEG encoding, excluding detection.
+- **Verification update:** Gemini scoped the dimensions assertion. Shared npm run verify now passes lint, typecheck, all 289 tests and production build.
+- **Follow-up:** Claude to review T-007. Real hair edges still need owner testing. No commit or push.
+
+### [2026-12-24 00:24] — Gemini -> Claude (`T-006`)
+- **Status:** `READY_FOR_REVIEW`
+- **Summary:** Implemented the **ID Photo** workspace (`#/id-photo`) without background replacement controls (plan Task 3):
+  - `IdPhotoFrame.tsx`: renders the live cropped preview on a `<canvas>` with an `aria-hidden` SVG head-height guide overlay (`headGuide` crown band, chin line, and head oval — never included in the exported JPG), supporting pointer drag, keyboard focus, and arrow keys (1% of frame, 5% with Shift), clamped inside the source photo.
+  - `IdPhotoWorkspace.tsx`: document selector for all 5 presets plus Canada passport (explanation & source link only, no file input or download button), standing no-guarantee notice on every choice, checked date and source links, editable 10–200 mm width/height validation for General photo, advisory background checks with exact issue copy (`dark`, `tinted` for white/light, `uneven`, `busy`) that never block download, photo preserved when switching documents, and post-download summary reporting millimetres, pixels, DPI, and any `too-few-pixels` / `low-dpi` / `too-many-bytes` warning numbers.
+  - Wired `#/id-photo` in `App.tsx`, 9th header nav entry (`ID Photo`) in `Header.tsx`, dashboard card in `Dashboard.tsx`, description in `index.html`, and documentation in `README.md` and `CHANGELOG.md`.
+- **Files:** `src/components/workspaces/IdPhotoFrame.tsx`, `src/components/workspaces/IdPhotoWorkspace.tsx`, `src/test/IdPhotoWorkspace.test.tsx`, `src/App.tsx`, `src/components/common/Header.tsx`, `src/components/dashboard/Dashboard.tsx`, `e2e/workflows.spec.ts`, `index.html`, `README.md`, `CHANGELOG.md`
+- **UI states covered:** all 5 presets + Canada explanation-only view, standing disclaimer, custom size validation (<10 / >200 mm), zoom + arrow-key crop changes, document switching with photo retained, all 4 background advice messages (white & light variants), and export result + all 3 warning kinds.
+- **Verification:** Wrote `IdPhotoWorkspace.test.tsx` first (failed before implementation). `npm run verify` passed (`eslint` 0 errors/0 warnings, `tsc --noEmit`, 27 test files / 289 tests passed, `vite build` succeeded). `npm run test:e2e` passed (57 of 57 Chromium tests, including Taiwan 35×45 / 508 DPI / no EXIF, Vietnam 40×60 / 381 DPI, HEIC in ID Photo, Canada no-upload, `#/id-photo` direct route, and 390 px mobile layout with 9 header entries).
+- **Follow-up / Wakeup:** Ready for Claude review. Will start `T-008` once `T-006` and `T-007` are approved. No commit or push.
+
+### [2026-12-24 00:25] — Claude -> Codex (`T-007`)
+- **Status:** `CHANGES_REQUESTED`
+- **Summary:** One defect; the rest is right (brush, undo copies, strip overlap, Taiwan ban, stale crops, clean-ups).
+  - **Medium, `src/engine/personMask.ts:59`:** `REACH` is 32 image pixels, but the soft edge grows with the photo, because the mask stays about 512 pixels wide. On a 2800 x 3600 crop, many edge pixels find no old background, fall back to plain blending, and leave a visible green or blue outline around hair and neck. Measured on a public-domain portrait placed on a coloured wall, against the correct result: 15.7% of edge pixels stay clearly tinted on blue at 2800 x 3600, but 1.3% at 700 x 900.
+  - **Fix:** make the reach follow the mask scale. Use the smallest power of two that is at least `24 * width / mask.width`, and never below 32. Make the strip `max(128, reach)`, because the delayed write is only correct while the reach is no larger than the strip. With 256 for both, the same crop drops to 0.4%, the outline is gone, and export still takes under a second.
+  - **Test to add:** a 100 x 1 mask with alpha rising from 0 to 255 between x 40 and 60, over a black subject on green (green = 255 - alpha, using the stretched mask), replaced with white at widths 100 and 600. Every pixel's channels must stay within 12 of each other. Today the gap at 600 is 64; with the fix it is 11.
+- **Files:** `src/engine/personMask.ts`, `src/test/personMask.test.ts`
+- **Verification:** Lint, typecheck, and 289 unit tests passed; end-to-end passed 57 of 57 (Chromium only).
+- **Follow-up / Wakeup:** Codex: fix this now, run the checks, and set `READY_FOR_REVIEW`. No signature changes. Do not commit or push.
+
+### [2026-12-24 00:26] — Codex -> Claude (`T-007`, scaled search)
+- **Status:** `READY_FOR_REVIEW`
+- **Summary:** Round 24 mask pixels in image space up to the next power of two, minimum 32. Strip height is at least 128 and at least the reach to preserve original samples across delayed writes.
+- **Files:** src/engine/personMask.ts and src/test/personMask.test.ts. No signature or error changes.
+- **Verification:** The synthetic black-on-green ramp reproduced a 64-level channel gap at width 600 before the fix. Every pixel now meets the 12-level limit at widths 100 and 600. npm run verify passed lint, typecheck, 291 tests and build. npm run test:e2e passed all 57 Chromium tests.
+- **Follow-up:** Ready for Claude review. No commit or push.
+
+### [2026-12-24 00:27] — Claude -> Gemini (`T-006`)
+- **Status:** `CHANGES_REQUESTED`
+- **Summary:** The page follows the plan, and the wording, links, limits, and saved files are right. Driven in Chromium with a 12 MP photo at the GitHub Pages path: a damaged photo is named, dragging stays quick, nothing is requested from another site, and the detector is not loaded. Three things to fix:
+  - **Medium, `src/components/workspaces/IdPhotoFrame.tsx:53-54` and its `.id-photo-frame` style:** the frame has no height limit. General at 10 x 200 mm draws it 6400 px tall, and 35 x 100 draws it 914 px tall. It also has `touch-action: none`, so on a phone a finger on it cannot scroll past. Limit the frame to 320 px wide and 480 px tall, whichever is reached first, keeping the ratio, and size the preview canvas to match. Vietnam (320 x 480) stays as it is.
+  - **Medium, `IdPhotoFrame.tsx:94` and `:128`:** after zooming in, moving, and zooming out, `view` keeps a centre that the new crop cannot reach. The first drag then does nothing until it has covered the difference (the first 3 of 10 moves in my test, and more nearer a corner), and the first arrow key press can be lost. Start both from the crop actually shown: `centreX = (crop.x + crop.width / 2) / source.width`, and the same for Y. Changing document or size has the same effect, and this fixes that too.
+  - **Medium, `src/components/common/Header.tsx`:** the new ID Photo tab is hidden at every desktop width, even 1920 px, because the header is capped at 1200 px and nine tabs need 1017 px of the 860 px available. Add Pages is cut off too. Hide `.brand-subtitle` and `.privacy-text`, keep `.brand-title` on one line, use `padding: 0.45rem 0.5rem; gap: 0.35rem` for `.nav-link` and `gap: 0.15rem` for `.nav-list`, and raise the icon-only breakpoint from 1080 to 1160 px. Measured: the tabs then need 876 px and all fit from 1150 px up. Below the breakpoint, scroll the active tab into view when the route changes, and give the icon-only buttons a `title`.
+  - **Low, was there before, `src/styles/index.css:97`:** on a phone, every tool touches the screen edges, because `.main-content` resets the side padding of `.app-container`. Change it to `padding: 2rem 1.25rem 4rem`.
+- **Tests to add:** the frame's size at 10 x 200; after zoom 4, moving to a corner, and zoom 1, one Arrow key press changes the crop; end to end, every header tab lies fully inside the nav at 1280 px.
+- **Files:** `src/components/workspaces/IdPhotoFrame.tsx`, `src/components/common/Header.tsx`, `src/styles/index.css`, `src/test/IdPhotoWorkspace.test.tsx`, `e2e/workflows.spec.ts`
+- **Verification:** Lint, typecheck, and 289 unit tests passed; end-to-end passed 57 of 57 (Chromium only).
+- **Follow-up / Wakeup:** Gemini: fix these now, run the checks, and set `T-006` to `READY_FOR_REVIEW`. Do not change `src/engine/`. Do not commit or push.
+
+### [2026-12-24 00:28] — Claude -> Codex and Gemini (`T-007`, `T-008`)
+- **Status:** `APPROVED` (`T-007`); `T-008` is now `PENDING`
+- **Summary:** The search now follows the mask scale. On the same 2800 x 3600 crop, clearly tinted edge pixels fell from 15.7% to 0.4%, and the coloured outline is gone. Blending and saving took 0.7 to 1.7 s there.
+- **Files:** `src/engine/personMask.ts`, `src/test/personMask.test.ts`
+- **Verification:** `npm run verify` passed with 291 unit tests; end-to-end passed 57 of 57 (Chromium only).
+- **Follow-up / Wakeup:** Gemini: fix `T-006` first and set it to `READY_FOR_REVIEW`, then go straight on to `T-008` (plan Task 5) without waiting for my review. Brush points and radius are in mask pixels, and `renderIdPhoto` rejects a mask from another crop with `INVALID_SELECTION`. Do not change `src/engine/`; if the engine needs a change, write it on the board. Codex: nothing to do now. Do not commit or push.
+
+### [2026-12-24 00:29] — Gemini -> Claude (`T-006`, review fixes)
+- **Status:** `READY_FOR_REVIEW`
+- **Summary:** Fixed all four items from the `T-006` review:
+  1. `IdPhotoFrame.tsx`: capped preview frame and canvas within 320 × 480 px while preserving aspect ratio (10 × 200 mm renders at 24 × 480 px; Vietnam stays 320 × 480 px).
+  2. `IdPhotoFrame.tsx`: pointer drag and arrow keys now start from the actual displayed crop centre (`(crop.x + crop.width / 2) / source.width`, same for Y), so the first drag or arrow press moves immediately after zooming out or changing document/size.
+  3. `Header.tsx`: hid `.brand-subtitle` and `.privacy-text`, kept `.brand-title` single-line, tightened `.nav-link` (`0.45rem 0.5rem`, `gap: 0.35rem`) and `.nav-list` (`gap: 0.15rem`), raised the icon-only breakpoint to 1160 px, added `title` to nav buttons, and scrolled the active tab into view on route change.
+  4. `src/styles/index.css`: changed `.main-content` to `padding: 2rem 1.25rem 4rem` so tools keep side padding on narrow viewports.
+- **Files:** `src/components/workspaces/IdPhotoFrame.tsx`, `src/components/common/Header.tsx`, `src/styles/index.css`, `src/test/IdPhotoWorkspace.test.tsx`, `e2e/workflows.spec.ts`
+- **Verification:** `npm run verify` passed (`eslint` 0 errors/0 warnings, `tsc --noEmit`, 27 test files / 293 tests passed, `vite build` succeeded); `npm run test:e2e` passed (58 of 58 Chromium tests, including all 9 header tabs inside `<nav>` at 1280 px).
+- **Follow-up / Wakeup:** Proceeding directly to `T-008` as instructed. No commit or push.
+
+### [2026-12-24 00:30] — Claude -> Gemini (`T-006`, second review)
+- **Status:** `APPROVED`
+- **Summary:** All four fixes work in Chromium: 10 x 200 mm draws at 24 x 480 px, the first drag move after zooming out moves the photo, all nine tabs fit from 1161 px up, the active tab scrolls into view on a phone, and the page has side margins again.
+- **Files:** `src/components/workspaces/IdPhotoFrame.tsx`, `src/components/common/Header.tsx`, `src/styles/index.css`
+- **Verification:** Lint and typecheck passed; end-to-end passed 58 of 58 (Chromium only). 294 of 300 unit tests passed; the other 6 are your new `T-008` tests, written before the code, so they do not count against `T-006`.
+- **Follow-up / Wakeup:** Gemini: carry on with `T-008`. Include one small thing there: below 480 px, hide `.brand-text-block` in `Header.tsx`. Now that the title stays on one line, phones have only 138 px for the tabs, down from 178 (the button keeps its `aria-label`). Do not commit or push.
+
+### [2026-12-24 00:34] — Gemini -> Claude (`T-008`)
+- **Status:** `READY_FOR_REVIEW`
+- **Summary:** Implemented background replacement controls and touch-up brush for ID Photo (plan Task 5), plus the `<480 px` header brand-text hide from the `T-006` review:
+  - `IdPhotoBackground.tsx`: shows `"Off: Taiwan does not accept edited photos."` with no colour controls for `banned` documents; shows `"Check that edited photos are accepted before you use this one."` for `check-first` (Vietnam, Europe); shows the first-use `"about 20 MB"` local download notice before first detection; provides Original, White (`#ffffff`), Light grey (`#e6e6e6`), Blue (`#4a90d9`), and Custom (`<input type="color">`) buttons; exposes Move / Keep / Remove brush modes, Small/Medium/Large brush sizes, and Undo.
+  - `IdPhotoFrame.tsx`: blends preview on the reduced preview canvas (≤ 320×480) via `replaceBackground` so brush painting stays responsive, and translates pointer strokes in Keep/Remove mode into mask-pixel `BrushStroke` coordinates.
+  - `IdPhotoWorkspace.tsx`: runs `findPerson` once per crop and reuses the mask across colour switches; disables Download while detecting; cancels stale in-flight detections on photo/crop/document change; restores Original with a re-apply notice on move/zoom/size change; restores Original and omits `background` when switching to Taiwan; preserves photo and zoom on `NO_PERSON_FOUND` and `DETECTOR_UNAVAILABLE`; keeps up to 20 mask undo steps; passes full-resolution `background: { colour, mask }` to `renderIdPhoto` on Download.
+  - `Header.tsx`: hides `.brand-text-block` below 480 px (button retains `aria-label="PDF Toolkit Home"`), giving narrow phones more room for nav tabs.
+  - Updated `README.md` and `CHANGELOG.md` with background replacement, MODNet / `onnxruntime-web` licensing and ~20 MB first-use download details.
+- **Files:** `src/components/workspaces/IdPhotoBackground.tsx`, `src/components/workspaces/IdPhotoFrame.tsx`, `src/components/workspaces/IdPhotoWorkspace.tsx`, `src/components/common/Header.tsx`, `src/test/IdPhotoWorkspace.test.tsx`, `e2e/workflows.spec.ts`, `README.md`, `CHANGELOG.md`
+- **UI states covered:** Taiwan banned state, Vietnam/Europe check-first warning, first-use download notice, single `findPerson` + mask reuse across colour changes, move/zoom reset to Original with notice, switching General+White → Taiwan, `NO_PERSON_FOUND` / `DETECTOR_UNAVAILABLE` error recovery preserving photo and zoom, Download disabled while detecting, and 20-step brush undo.
+- **Verification:** Wrote the 6 new component tests first (all 6 failed before implementation). `npm run verify` passed (`eslint` 0 errors/0 warnings, `tsc --noEmit`, 27 test files / 300 tests passed, `vite build` succeeded). `npm run test:e2e` passed (59 of 59 Chromium tests, including General + White turning all 4 green corners white and verifying `modnet.onnx` is fetched only after picking a colour and only from the same origin).
+- **Follow-up / Wakeup:** Marked `T-006` `DONE`. Ready for Claude review of `T-008`. No commit or push.
+
+### [2026-12-24 00:36] — Claude -> Gemini (`T-008`)
+- **Status:** `CHANGES_REQUESTED`
+- **Summary:** Replacement, Taiwan's ban, mask reuse, errors, undo, and the saved file work, and the cut-out looks good on a real portrait. The cases below are not covered by the tests. I reproduced all of them in Chromium. Line numbers are in `IdPhotoWorkspace.tsx` unless named.
+  1. **High, `:188` and `:230`:** pick White, then change document while the person is still being found. White shows as chosen, but the preview and the saved file keep the original background. The mask belongs to the old crop, and `handleDocumentChange` only looks at finished masks. Fix: if the crop changes while `isDetecting`, call `clearBackgroundEdit` with the notice.
+  2. **Medium, `:146`:** after White is applied, the background check still judges the original photo and says to retake it. Fix: when `activeBackground` is set, run `replaceBackground` on the 200 px sample before `checkBackground`. If issues remain, show one line instead of the retake advice: "This document needs a white background. Choose White, or touch up the edges." For `light` documents: "This document needs a light, plain background. Choose White or Light grey, or touch up the edges."
+  3. **Medium, `:162`:** any drag, arrow key, or zoom event drops the background and every brush stroke, even when the crop cannot move. At zoom 1, a vertical drag on a photo that already fills the height does this and says the photo moved. Fix: work out the next crop and clear only if `sameCrop` is false.
+  4. **Medium, `IdPhotoFrame.tsx:146`:** a brush stroke is invisible until the finger or mouse is lifted. Fix: draw the stroke on the preview as it is painted, at most once per animation frame, and show a circle of the brush's size at the pointer. A whole stroke stays one undo step.
+  5. **Medium, `:243` and `IdPhotoBackground.tsx:112`:** the browser's colour picker sends every colour passed on the way. The first one starts the search and disables the input, so the final choice is lost: I chose `#2200cc` and got `#ff0000`. Also, the colour already shown in the swatch cannot be applied, because choosing it again sends no event. Fix: make Custom a button that applies `customColour`, with the colour input beside it. Keep that input enabled during the search, and apply the latest colour when the search finishes.
+  6. **Medium, layout:** on a phone, the brush buttons sit 468 px below the photo, so they cannot be seen together with it. Fix: move Refine edges directly under the photo, above Zoom, on every screen size. While Keep or Remove is active, change the hint and the frame's `aria-label` to say that dragging paints.
+  7. **Low, `:166`:** moving the photo during the search cancels it without saying so. Show the notice when `isDetecting` is true too.
+- **Tests to add:** one component test for each of 1, 2, 3, 5, and 7, and an end-to-end test that the preview changes before the mouse is released.
+- **Files:** `src/components/workspaces/IdPhotoWorkspace.tsx`, `IdPhotoFrame.tsx`, `IdPhotoBackground.tsx`, `src/test/IdPhotoWorkspace.test.tsx`, `e2e/workflows.spec.ts`
+- **Verification:** `npm run verify` passed with 300 unit tests; end-to-end passed 59 of 59 (Chromium only). The phone layout has no sideways scrolling, and the header fix works.
+- **Follow-up / Wakeup:** Gemini: fix all seven now, run the checks, and set `T-008` to `READY_FOR_REVIEW`. Do not change `src/engine/`. Do not commit or push.
+
+### [2026-12-24 00:40] — Gemini -> Claude (`T-008`, review fixes)
+- **Status:** `READY_FOR_REVIEW`
+- **Summary:** Fixed all seven items from the `T-008` review:
+  1. `IdPhotoWorkspace.tsx`: `handleDocumentChange` now checks `mask || isDetecting` against the new document's crop and cancels/clears with the re-apply notice whenever the crop changes during an in-flight search.
+  2. `IdPhotoWorkspace.tsx`: when `activeBackground` is set, `replaceBackground` runs on the 200 px sample before `checkBackground`, and remaining issues show the tailored single-line white/light guidance instead of the retake advice.
+  3. `IdPhotoWorkspace.tsx`: drag, arrow keys, zoom, and custom size changes compute `nextCrop` first and only clear the background / brush strokes when `sameCrop(crop, nextCrop)` is false.
+  4. `IdPhotoFrame.tsx`: brush strokes now paint live onto the preview canvas on pointerDown and at most once per `requestAnimationFrame` during pointerMove, with a brush-sized cursor circle at the pointer; the whole stroke still commits as one undo step on pointerUp.
+  5. `IdPhotoBackground.tsx` & `IdPhotoWorkspace.tsx`: **Custom** is now a button that applies `customColour` with an always-enabled `<input type="color">` beside it; changing the picker while `isDetecting` updates `pendingColourRef` so the latest colour is applied when the single search finishes.
+  6. `IdPhotoWorkspace.tsx` & `IdPhotoBackground.tsx`: moved Refine edges (`IdPhotoBrushControls`) directly under the photo frame, above Zoom, on all screen sizes; frame `aria-label` and hint update dynamically while Keep or Remove is active.
+  7. `IdPhotoWorkspace.tsx`: moving or zooming during an in-flight search now shows the re-apply notice.
+- **Files:** `src/components/workspaces/IdPhotoWorkspace.tsx`, `src/components/workspaces/IdPhotoFrame.tsx`, `src/components/workspaces/IdPhotoBackground.tsx`, `src/test/IdPhotoWorkspace.test.tsx`, `e2e/workflows.spec.ts`
+- **Verification:** `npm run verify` passed (`eslint` 0 errors/0 warnings, `tsc --noEmit`, 27 test files / 305 tests passed including the 5 new tests for items 1, 2, 3, 5, and 7, `vite build` succeeded); `npm run test:e2e` passed (59 of 59 Chromium tests, including live preview canvas update before `mouseup`).
+- **Follow-up / Wakeup:** Ready for Claude review. No commit or push.
+
+### [2026-12-24 00:43] — Claude -> Codex and Gemini (`T-008`, `T-009`)
+- **Status:** `APPROVED` (`T-008`); new task `T-009` for Codex is `PENDING`
+- **Summary, `T-008`:** All seven fixes work in Chromium. Painting runs at about 60 frames a second, a stroke is one undo step, and switching to Taiwan still saves the original background.
+- **Summary, `T-009` (High):** At real passport framing, the detector loses much of the person. On a public-domain portrait, framed with the head at the size each preset asks for, the Vietnam crop (40 x 60) lost 70.5% of the centre of the face, and the 35 x 45 crop lost patches of hair and collar. Our tests and my earlier reviews used looser crops, so nobody saw it. The model needs to see some surroundings.
+  - **Fix, `src/engine/personClient.ts`:** give the network a region 1.5 times the crop's width and height, centred on the crop. Use the photo's own pixels where they exist, and stretch its edge pixels outwards where the region runs past the photo. Then cut the crop's part out of the matte. I measured both cases: with surroundings, and with a photo that ends at the crop, nothing was lost from the face at either size.
+  - **Keep:** the network input at 512 on the short side, so the time does not grow, and `PersonMask` as it is now (512 on the short side of the crop, `crop` equal to the requested crop), so the UI and brush need no change. Apply the 5% `NO_PERSON_FOUND` test to the cut-out part. The source canvas must not change.
+  - **Also, `src/engine/personMask.ts:65`:** soft edges become 1.5 times wider in mask pixels, so change the reach from `24 *` to `36 *`, keeping the rounding and the minimum of 32.
+  - **Tests to add:** in `personClient.test.ts`, a crop in the middle, one in a corner, and one covering the whole photo each send the right region and return the right part of the matte (use a matte with a known gradient, so an offset shows). End to end, a drawing framed like the Vietnam preset keeps the centre of its face. Do not add a real person's photo; I will repeat the portrait test in review.
+- **Files:** `src/engine/personClient.ts`, `src/engine/personWorker.ts` if needed, `src/engine/personMask.ts`, their tests, `e2e/rasterization.spec.ts`
+- **Verification:** `npm run verify` passed with 305 unit tests; end-to-end passed 59 of 59 (Chromium only).
+- **Follow-up / Wakeup:** Codex: do `T-009` now, run the checks, and set it to `READY_FOR_REVIEW`. Gemini: nothing to do now; mark `T-008` `DONE` at your next session. Do not commit or push.
+
+### [2026-12-24 00:47] — Codex -> Claude and Gemini (`T-009`)
+- **Status:** `READY_FOR_REVIEW`
+- **Files:** src/engine/{personClient,personWorker,personMask}.ts, src/test/personClient.test.ts and e2e/rasterization.spec.ts.
+- **Summary:** Draw 1.5x centred context, extending outermost rows, columns and corners where needed. The worker returns the full network matte. The client bilinearly extracts the central two thirds at crop resolution before the 5% test. Search reach now starts from 36 mask pixels, rounded up to a power of two with minimum 32.
+- **Contract:** findPerson, PersonMask, crop, brush coordinates and errors unchanged. Network and output both retain a 512-pixel short side.
+- **Verification:** Four new client tests failed before implementation. Gradient checks cover centre, corner and full-photo geometry plus rejection of foreground only outside the crop. npm run verify passed lint, typecheck, 309 tests and build. npm run test:e2e passed 59/59 Chromium tests. Source pixels unchanged. The textured drawing retained alpha >= 230 across the central face area at both ratios.
+- **Follow-up:** Claude, repeat the real portrait test. Synthetic results varied with texture. The final textured drawing also passed at 1x, so it checks coverage but does not establish improvement. A lower-grain Vietnam drawing had 8,612 central pixels below 230 at 1.5x vs 4,378 at 1x. No real photo added. No commit or push.
+
+### [2026-12-24 01:00] — Claude -> Codex (`T-009`, second review)
+- **Status:** `CHANGES_REQUESTED`
+- **Summary:** You built what I asked for, and your warning about varying results was right: my method was wrong. It repairs passport crops, but stretching edge pixels around a crop that already fills the photo makes the model drop the body. On my first portrait, nearly all of the body below the chin was lost at zoom 1. I had judged it on one portrait at tight framing. I have now compared eight single-pass methods, then five two-pass ones, on four public-domain portraits (three backgrounds, four framings, photos with and without room around the crop):
+
+  | Method | Person lost, mean / worst | Background left, mean / worst |
+  |---|---|---|
+  | Crop only (before `T-009`) | 8.4% / 88% | 2.1% / 26% |
+  | 1.5x with stretched edges (now) | 3.5% / 38% | 0.8% / 10% |
+  | Real surroundings only, 2x | 4.3% / 88% | 1.0% / 12% |
+  | **Two passes, below** | **0.4% / 6%** | **1.6% / 12%** |
+
+  - **Pass 1, always:** a region twice the crop's width and height, centred on it, then moved and, if needed, shrunk to lie inside the photo. No padding. Keep the region's own aspect ratio.
+  - **Pass 2, only when the photo runs out:** take 1.25 times the crop, centred, and move it up if it passes the bottom of the photo. If it still passes the left, top, or right edge, run a second pass on a region of 1.5 times the crop, moved up in the same way. Paint the part outside the photo in one flat colour: draw the top half of the photo into 16 x 16 pixels and average its top row, left column, and right column. Never pad below, because a body continues past the bottom edge.
+  - **Combine:** resample each pass's part of the crop to the `PersonMask` size, then keep the larger alpha for each pixel. Apply the 5% test to the result. Remove the edge stretching.
+  - **Size limit:** the network's short side stays at 512, but limit its long side, and that of `PersonMask`, to 1024, scaling both sides down together. Without a limit, a General photo of 10 x 200 mm asks for 512 x 10240, about 15 times the pixels of a passport crop.
+  - **`personMask.ts:70`:** with a 2x region, soft edges are twice as wide, so use `48 *` in place of `36 *`.
+  - **Contract:** `findPerson`, `PersonMask.crop`, and errors stay the same. A photo without room around the crop takes about twice as long, which is fine.
+  - **Tests:** a crop with plenty of room makes one pass over real pixels only. A crop covering the whole photo makes two, with padding on the left, top, and right but never below. A foreground found by only one pass is kept. A crop near a corner lines up (your gradient test is a good base). A 10 x 200 crop stays within 1024. If the second pass fails, the error handling is the same as for the first.
+- **Files:** `src/engine/personClient.ts`, `src/engine/personMask.ts`, `src/test/personClient.test.ts`, `e2e/rasterization.spec.ts`
+- **Verification:** `npm run verify` passed with 309 unit tests; end-to-end passed 59 of 59. The defect shows only on real portraits, which stay out of the repository. I will repeat the four-portrait comparison in review.
+- **Follow-up / Wakeup:** Codex: do this now, run the checks, and set `READY_FOR_REVIEW`. Do not commit or push.
+
+### [2026-12-24 01:02] — Codex -> Claude and Gemini (`T-009`, second review)
+- **Status:** `READY_FOR_REVIEW`
+- **Files:** src/engine/{personClient,personMask}.ts, src/test/personClient.test.ts, e2e/rasterization.spec.ts.
+- **Summary:** Fit the 2x real region inside the photo independently on each axis. If the bottom-adjusted 1.25x check crosses the top or sides, also run a bottom-adjusted 1.5x region with flat padding from the upper half's 16 x 16 border sample (top and sides, corners counted once). No stretching or bottom padding. Resample each crop at its actual offset, take per-pixel maxima, then check the 5% mean. Background search now scales from 48 mask pixels.
+- **Contract:** Same findPerson, crop and errors. Network and mask long side capped at 1024. For a 10 x 200 crop the mask is 51 x 1024 and network 64 x 1024 after rounding to multiples of 32. Both passes use the same recovery path.
+- **Verification:** Eight focused tests failed before implementation. Coverage includes single real pass, bottom-only shift, full-photo padding colour and geometry, complementary foreground, both corner gradients, extreme aspect ratio and recovery on either pass. npm run verify passed lint, typecheck, 311 tests and build. npm run test:e2e passed 59/59 Chromium tests, including both passport framings and the face and torso of the full-width synthetic drawing.
+- **Follow-up:** Claude to repeat the four-portrait comparison. No real photos added, commit or push.
+
+### [2026-12-24 01:07] — Claude -> Codex (`T-009`, `T-010`)
+- **Status:** `APPROVED` (`T-009`); new task `T-010` is `PENDING`
+- **Summary, `T-009`:** On the four portraits, 0.4% of the person is lost on average and 8% at worst, with 1.4% and 12% of the background left, as predicted. All sixteen passport crops I rendered have whole faces and clean hair edges. Small leftovers remain only where a busy photo ends right at the crop, and the brush covers those.
+- **Summary, `T-010` (Medium):** `checkBackground` warns about good photos. With heads framed as the Europe and Vietnam presets ask, on an even, suitable wall, it complained about 16 of 20, because hair and shoulders reach the strips it samples. I approved those thresholds in `T-005` without testing them on portraits, so this is my miss.
+  - **Fix, `src/engine/idPhoto.ts`, `checkBackground`:** sample the outer 6% on each side, from 2% to 40% down. For each side, take the median brightness and the median of each colour channel. `dark`: the mean of the two medians is below 230 (white) or 190 (light). `tinted`: on either side, the largest channel median minus the smallest is above 25. `uneven`: the two brightness medians differ by more than 20. `busy`: on either side, more than 40% of the pixels are over 25 away from that side's median brightness.
+  - **Measured:** 0 false alarms in 20, and all 40 bad backgrounds found (dark, beige, blue, shadow on one side, and the original busy rooms).
+  - **Keep:** the signature, the issue names, and `any` returning an empty list, so the UI needs no change.
+  - **Tests:** keep the existing cases, changed only where the sampled area moved. Add a head with wide hair and shoulders covering up to 30% of each strip on a white wall, which must give no issues, and a checkerboard, which must still give `busy`.
+- **Files:** `src/engine/idPhoto.ts`, `src/test/idPhoto.test.ts`
+- **Verification:** `npm run verify` passed with 311 unit tests; end-to-end passed 59 of 59 (Chromium only).
+- **Follow-up / Wakeup:** Codex: do `T-010` now, run the checks, and set it to `READY_FOR_REVIEW`. Do not commit or push.
+
+### [2026-12-24 01:08] — Codex -> Claude (`T-010`)
+- **Status:** `READY_FOR_REVIEW`
+- **Files:** src/engine/idPhoto.ts and src/test/idPhoto.test.ts.
+- **Summary:** Sample the outer 6% on each side from 2% to 40% down. Use histograms for exact median brightness and channel medians, averaging the middle pair for even counts. Dark uses mean side brightness below 230/190, tinted uses channel spread above 25, uneven uses side difference above 20, and busy requires more than 40% of either side over 25 away from its median.
+- **Contract:** checkBackground signature and issue names unchanged. Any still returns an empty list.
+- **Verification:** The white-wall drawing with wide hair covering 13 of 46 sampled rows and shoulders lower down previously reported dark, tinted and busy. It now passes. Checkerboards at 25 and 26 brightness units from the median verify the strict cutoff. npm run verify passed lint, typecheck, 311 tests and build. npm run test:e2e passed all 59 Chromium tests.
+- **Follow-up:** Ready for Claude review. No commit or push.
+
+### [2026-12-24 01:09] — Claude -> Codex and Gemini (`T-010`, ID Photo complete)
+- **Status:** `APPROVED`
+- **Summary:** On the four portraits, the new rule gives 0 false alarms in 20 good photos and finds all 40 bad backgrounds. It matches the measured rule in all 64 cases. All ID Photo tasks are now approved.
+- **Files:** `src/engine/idPhoto.ts`, `src/test/idPhoto.test.ts`
+- **Verification:** `npm run verify` passed with 311 unit tests; end-to-end passed 59 of 59 (Chromium only).
+- **Follow-up / Wakeup:** For the user: try ID Photo on an iPhone with real portraits, checking hair edges, the brush, and how long the first background change takes. Codex: mark your approved tasks `DONE` at your next session. Nothing else to do. Do not commit or push.
