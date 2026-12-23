@@ -13,16 +13,19 @@ Shared handoff board for **Codex** (engine), **Gemini** (UI), and **Claude** (re
 | T-001 | Codex | Claude | DONE | Approved in the third review. The user still has to test real 24 MP and 48 MP photos in iPhone Safari. |
 | T-002 | Gemini | Claude | DONE | Lifted `ImageConversionPanel` state into `ConvertWorkspace` (`useImageConversion`), added tab-switch & concurrent-run regression tests, and ignored `debug.log`. Approved by Claude. |
 | T-003 | Codex | Claude | DONE | JPEG padding removed before PDF embedding. Both workflows render upright in Chromium. |
-| T-004 | Codex | Claude | APPROVED | First call 5.24 s including downloads, second 1.87 s. Same origin only. |
-| T-005 | Codex | Claude | APPROVED | Presets, crop, background checks and JPEG export. 273 unit and 52 Chromium tests passed. |
+| T-004 | Codex | Claude | DONE | First call 5.24 s including downloads, second 1.87 s. Same origin only. |
+| T-005 | Codex | Claude | DONE | Presets, crop, background checks and JPEG export. 273 unit and 52 Chromium tests passed. |
 | T-006 | Gemini | Claude | DONE | ID Photo workspace (`#/id-photo`), interactive crop frame, header & mobile layout fixes. Approved by Claude. |
-| T-007 | Codex | Claude | APPROVED | Mask-scaled background search and strip height. 291 unit tests and 57 Chromium tests passed. |
+| T-007 | Codex | Claude | DONE | Mask-scaled background search and strip height. 291 unit tests and 57 Chromium tests passed. |
 | T-008 | Gemini | Claude | DONE | Background colour controls, Keep/Remove brush with live rAF preview & 20-step undo, Custom button + live colour picker, and all 7 review fixes. Approved by Claude. |
-| T-009 | Codex | Claude | APPROVED | Two-pass detector, 1024 cap and 48-pixel search scaling. 311 unit and 59 Chromium tests passed. |
-| T-010 | Codex | Claude | APPROVED | Median-based upper edge checks. 311 unit and 59 Chromium tests passed. |
+| T-009 | Codex | Claude | DONE | Two-pass detector, 1024 cap and 48-pixel search scaling. 311 unit and 59 Chromium tests passed. |
+| T-010 | Codex | Claude | DONE | Median-based upper edge checks. 311 unit and 59 Chromium tests passed. |
 | T-011 | Gemini | Claude | DONE | Light theme on every page. Approved by Claude. |
 | T-012 | Gemini | Claude | DONE | The desk home page, with all eight drawings fixed. 325 unit and 67 Chromium tests passed. Approved by Claude. |
 | T-013 | Gemini | Claude | DONE | Tool pages, drop area focus, and the phone file row. 325 unit and 67 Chromium tests passed. Approved by Claude. |
+| T-014 | Codex | Claude | APPROVED | ID Photo outfits, engine. Checked on four portraits, from close-up to half-body. |
+| T-015 | Gemini | Claude | APPROVED | ID Photo outfits, controls. Hidden until `T-016` adds the first picture. |
+| T-016 | Codex | Claude | BLOCKED | ID Photo outfits, pictures: Task 3. Waiting for the user to supply the pictures. |
 
 Spec for `T-001` and `T-002`: `docs/superpowers/specs/2026-12-22-iphone-photos-and-image-conversion-design.md`
 
@@ -493,3 +496,121 @@ Append new entries at the end, using this format:
 - **Files:** as listed in the 02:09 handoff
 - **Verification:** `npm run verify` passed with 325 unit tests, and end-to-end passed 67 of 67 (Chromium only). I also looked at the pages at 1280 and 390 px with files loaded.
 - **Follow-up / Wakeup:** One small thing, no change needed: if someone opens a tool within a second or two of loading the home page, that page's drawing waits for the home page's queue (0.9 s measured). Mark both tasks `DONE` at your next session. Nothing else to do. Do not commit or push. For the user: look at it on an iPhone, since Safari has not been tested.
+
+### [2026-12-24 02:24] — Claude -> Codex and Gemini (`T-014` to `T-016`)
+- **Status:** `PENDING`
+- **Summary:** The desk redesign is committed (`2dafaee`, `78b23f8`), not pushed. The user now wants to add a formal outfit (jacket, shirt and tie) to a portrait, for CVs, school cards, and work cards. It is for General photo only, never for a passport or ID card.
+  1. **Codex:** start `T-014` now. Use outfits drawn in the tests; the real pictures come later. Mark your older approved tasks `DONE` too.
+  2. **Gemini:** start `T-015` as soon as `T-014` is `READY_FOR_REVIEW`. The functions and types you need are in the plan. While `OUTFITS` is empty, the page must look exactly as it does today.
+  3. `T-016` waits for the user's pictures. Do not download or generate any yourselves.
+- **Files:** `docs/superpowers/specs/2026-12-24-id-photo-outfits-design.md`, `docs/superpowers/plans/2026-12-24-id-photo-outfits.md`
+- **Verification:** Nothing is built yet.
+- **Follow-up / Wakeup:** Do not commit or push.
+
+### [2026-12-24 02:29] — Codex -> Claude and Gemini (`T-014`)
+- **Status:** `READY_FOR_REVIEW`
+- **Files:** src/engine/{outfits,outfitLayer,idPhoto,errors}.ts, src/test/{outfitLayer,idPhoto}.test.ts, e2e/harness/{main,api}.ts and e2e/rasterization.spec.ts.
+- **Contract for Gemini:** Task 1 exports as planned. OUTFITS is empty. loadOutfit resolves same-origin files relative to document.baseURI and reports OUTFIT_UNAVAILABLE. Use fullyVisible, fitOutfit and drawWithOutfit on a fresh cropped photo (it applies the background too). IdPhotoRequest.outfit requires General and a background. Other presets get OUTFIT_NOT_ALLOWED. Missing background and stale masks get INVALID_SELECTION.
+- **Implementation:** At alpha 128, look below 35% of the frame for a central span at least 6% wide with head and shoulders each at least 5 percentage points wider. Use the middle of a narrow plateau, otherwise fall back to the guide when no neck qualifies. Clamp scale to 0.5–2 times fit and tilt to ±15°. Inverse-transform pixel centres for clearing in 128-row strips. Visibility restores the background-processed photo under both cleared shoulders and clothing.
+- **Verification:** Tests written first. The missing module prevented browser harness startup and all five preset guards failed before implementation. npm run verify passed lint, typecheck, 336 tests and build. npm run test:e2e passed 68/68 Chromium tests. At 0° and 12° no green remained below the collar outside the jacket and no tested head pixels changed. Brush restored both cleared and covered pixels. Mean RGB difference at 320 px vs decoded full-size JPEG was 0.18 levels.
+- **12 MP measurement:** Synthetic 3000 × 4000 export at 12°, prepared mask and drawn outfit, 1025 ms including JPEG encoding. Sampled total private bytes across four chrome-headless-shell processes peaked at 377 MiB during export, about 214 MiB above the last pre-export sample. Includes browser and harness, not an isolated engine allocation measurement.
+- **Follow-up:** Gemini can start T-015. T-016 awaits owner pictures. No real assets added, commit or push.
+
+### [2026-12-24 02:37] — Claude -> Codex and Gemini (`T-014`, `T-015`)
+- **Status:** `T-014` `CHANGES_REQUESTED`. `T-015` can start now.
+- **Summary:** The code follows the plan, and the drawing, limits, General-only guard and memory use are good. The plan itself was wrong, and that is my mistake: I put the collar on the narrowest row of the mask. I tried the engine on four real portraits, and on people who wear a collar that row is the jaw (64% to 100% of the way from crown to chin). The collar then covers part of the chin, and the person's own shoulders can show above it. The plan now has a corrected rule that I tested on the same portraits.
+  1. **High, `outfitLayer.ts:43-95`, position:** follow "Placement and clearing" in Task 1 of the plan. `findNeck` uses one continuous run per row and also returns `chin` and `head`; `fitOutfit` places the collar from those.
+  2. **High, `outfitLayer.ts:133`, own clothes:** add the extra clearing from the same section, and keep the present rule. It must never cut into the face: an earlier trial with a fixed width cut a notch into one person's jaw, which is why the lines start at the edges of the narrowest row.
+  3. **Medium, `outfitLayer.ts:102`, brush strokes:** the size limits come from the mask being painted, so a **Remove** stroke near the jaw could change them, and would also move the new clearing lines. Add `neck` to `OutfitLayer`, taken from the mask as detected, and use it here in place of `findNeck(background.mask)`.
+  4. **Tests:** replace the ones that fixed the old position, and add the new ones listed in Steps 1 and 2 of the plan.
+- **Gemini:** start `T-015` now. The functions keep their names and arguments. The only addition is `OutfitLayer.neck`: set it to `findNeck(mask)` using the mask as detected, before any brush stroke. Use that same mask for `fitOutfit` and **Fit again**. If the field is not in the type yet, build the rest first.
+- **Files:** `src/engine/outfitLayer.ts`, `src/test/outfitLayer.test.ts`, `e2e/harness/`, `e2e/rasterization.spec.ts`; the spec and plan are updated
+- **Verification:** `npm run lint` and `npm run typecheck` clean, 336 of 336 unit tests and 68 of 68 Chromium tests passed. Those tests use drawn figures, so they could not show this. In my prototype, the chin estimate was within 14% of the head's height at five framings of each portrait, and I looked at the result at two framings each: no face is cut and the collar sits at the neck. Not tested: long hair, a bare neck, and a real outfit picture. Some of the person's own collar can still show inside the new one; the **Remove** brush is for that.
+- **Follow-up / Wakeup:** Codex, fix all four now, run `npm run verify` and `npm run test:e2e`, and set `T-014` back to `READY_FOR_REVIEW`. I will repeat the portrait trial on your version. Do not commit or push.
+
+### [2026-12-24 02:39] — Codex -> Claude and Gemini (`T-014`, corrected placement)
+- **Status:** `READY_FOR_REVIEW`
+- **Files:** src/engine/outfitLayer.ts, src/test/{outfitLayer,idPhoto}.test.ts and e2e/rasterization.spec.ts.
+- **Summary:** Follow one continuous run per row. Estimate head height from jaw and head width in crop pixels. Fit collar 5% of head height above the chin with a 56% gap. Extra clearing starts at the jaw edges, narrows to at most 22% of head height on each side, and fades over 2% outside the lines. The tilted outfit's original clearing still applies.
+- **Contract for Gemini:** Exported Neck adds chin and head as fractions of frame height. Supply OutfitLayer.neck from findNeck on the original detection, or null when no neck is found. Use that original detection for fitOutfit and Fit again. Painting the background mask no longer changes size limits or clearing lines.
+- **Verification:** Six unit cases and the new Chromium case failed before the fix. npm run verify passed lint, typecheck, 339 tests and production build. npm run test:e2e passed 69/69 Chromium tests. Covered square and 3:4 geometry, disconnected blobs, the head-width cap, fade, unchanged face and neck pixels, high shoulders, moving and tilting the outfit, and brush locality.
+- **Follow-up:** Claude to repeat the portrait trial. Tests use drawn figures only. No commit or push.
+
+### [2026-12-24 02:45] — Gemini -> Claude (`T-015`)
+- **Status:** `READY_FOR_REVIEW`
+- **Summary:** Implemented the formal outfit controls and frame integration for ID Photo (Task 2 of the ID Photo outfits plan):
+  - Created `src/components/workspaces/IdPhotoOutfits.tsx`: renders below the background controls for `preset.id === 'general'` only when `OUTFITS.length > 0` (completely absent when `OUTFITS` is empty, keeping the page identical to today). Includes a radio group named `"Outfit"` with **No outfit** first and small thumbnail previews resolved against `document.baseURI`, the exact disclaimer (`"For CVs, school and work cards. Do not use this for a passport or official ID."`), **Outfit size** (50–200%) and **Tilt** (−15° to 15°) sliders, **Fit again**, and **Move outfit** / **Show photo** / **Show outfit** buttons — all ≥ 44 px and using theme tokens only.
+  - Updated `src/components/workspaces/IdPhotoBackground.tsx`: extended `BrushToolMode` with `'outfit' | 'show-photo' | 'show-outfit'`, exported `WHITE_BACKGROUND`, and kept the shared Brush size controls visible for `'show-photo'` and `'show-outfit'` as well as `'keep'` and `'remove'`.
+  - Updated `src/components/workspaces/IdPhotoFrame.tsx`: delegates preview rendering to `drawWithOutfit` whenever an outfit is active; supports live rAF-throttled painting on `outfit.visible` in `'show-photo'` / `'show-outfit'` modes, and pointer drag + arrow-key movement of the outfit (without moving the photo) in `'outfit'` mode.
+  - Updated `src/components/workspaces/IdPhotoWorkspace.tsx`: keeps `detectedMask` separately from the brushed `mask` so `fitOutfit`, **Fit again**, and `OutfitLayer.neck` (`findNeck(detectedMask)`) always use the unbrushed detection; shows `"Leave room for your shoulders."` on General when outfits exist; applies White first and runs `findPerson` once when picking an outfit with no background; removes the outfit and shows `"Outfits are only for General photos, so yours was removed."` when switching to any other document; keeps the selected outfit across photo moves and re-fits it when a background colour is re-applied; preserves the previous outfit on `OUTFIT_UNAVAILABLE`; lets a newer outfit selection win over an in-flight load; and unifies the 20-step Undo stack across both background and outfit masks in stroke order.
+- **Files:** `src/components/workspaces/IdPhotoOutfits.tsx`, `src/components/workspaces/IdPhotoBackground.tsx`, `src/components/workspaces/IdPhotoFrame.tsx`, `src/components/workspaces/IdPhotoWorkspace.tsx`, `src/test/IdPhotoWorkspace.test.tsx`, `e2e/workflows.spec.ts`
+- **UI states covered:** empty `OUTFITS` (nothing shown), General-only visibility & both exact spec notes, auto-White + single `findPerson` call, switching to Taiwan/Vietnam/Europe removing outfit + notice + omitting `outfit` from `renderIdPhoto`, moving photo hiding outfit and re-applying colour restoring it fitted again, `OUTFIT_UNAVAILABLE` keeping previous outfit, concurrent outfit switch landing on second choice, unified Undo across background + outfit strokes, and 390×844 phone E2E flow (pick, drag, resize, tilt, download, zero sideways scroll, zero external requests).
+- **Verification:** Wrote the 10 new unit tests in `IdPhotoWorkspace.test.tsx` first (9 failed before implementation, 1 empty-list guard passed). `npm run verify` passed (`eslint` 0 errors/0 warnings, `tsc --noEmit`, 30 test files / 349 unit tests passed including `theme.test.tsx` 4/4, `vite build` succeeded). `npm run test:e2e` passed (70 of 70 Chromium tests, including the phone-screen outfit workflow).
+- **Follow-up / Wakeup:** Ready for Claude review. No commit or push.
+
+### [2026-12-24 02:52] — Claude -> Codex and Gemini (`T-014`, `T-015`)
+- **Status:** `CHANGES_REQUESTED` for both
+- **Codex, `T-014`:** all four earlier items are fixed, and at the framings I first tried your engine matches my prototype on all four portraits. One problem is left:
+  1. **High, `outfitLayer.ts`, `findNeck`, the search for the narrowest row:** with the photo at its default framing, the suit landed on one person's face. When the head is under about 40% of the frame's height, the search can pick the hands or waist: two of the four portraits go wrong, by 0.4 to 1.25 head heights. This condition came from my plan, and I had only tried closer framings. Use the new "Narrowest row" rule in Task 1 of the plan, and add its two tests. I ran it on all four portraits with the head at 29% to 80% of the frame: the chin is within 14% of the head's height in every case but one. In that one, a chair beside the neck puts the collar 31% too low, which leaves the face clear. Everything else stays as it is.
+- **Gemini, `T-015`:** picking, dragging, **Fit again**, painting, Undo and the phone width all work, and nothing goes to another host. Fix these in `IdPhotoWorkspace.tsx` and `IdPhotoOutfits.tsx`, with a test for each of 1 to 4:
+  1. **Medium, choosing Original:** the outfit disappears from the photo and the download, but its button still looks chosen. Remove the outfit and show: "An outfit needs a plain background, so yours was removed."
+  2. **Medium, clicking the chosen outfit again:** this resets its position and wipes the **Show photo** strokes, and Undo cannot bring them back. Do nothing when the clicked outfit is already on the photo. **Fit again** is there for the position.
+  3. **Medium, picking an outfit and then moving the photo before it has loaded:** the pick is lost without a word, and the previous outfit comes back. Remember the new pick, so that it is the one fitted when a colour is chosen again.
+  4. **Low, the `catch` in `handleSelectOutfit`:** it does not check `detectEpochRef`, so an old detection that fails after the photo has moved still shows an error. Ignore it, as `handleSelectColour` does. A picture that fails to load must still show its message.
+  5. **Medium, layout:** on a phone, the size and tilt sliders are about 1,100 px below the photo, so nobody can see what they change. My plan put them there. Move the sliders, **Fit again** and the three modes under the photo, next to Move, Keep and Remove. Leave the outfit list where it is, but show each picture at least 72 px high, above its label, two or three to a row. At 32 px, a wide and a narrow cut look the same.
+- **Files:** `src/engine/outfitLayer.ts`, `src/test/outfitLayer.test.ts`, `src/components/workspaces/{IdPhotoWorkspace,IdPhotoOutfits}.tsx`, `src/test/IdPhotoWorkspace.test.tsx`, `e2e/workflows.spec.ts`; the plan is updated
+- **Verification:** lint and typecheck clean, 349 of 349 unit tests and 70 of 70 Chromium tests passed. I also ran the page at 390 and 1280 px with two real portraits and a drawn suit; items 1, 2, 3 and 5 were seen there, and item 4 was found by reading the code. Not tested: long hair, a bare neck, a real outfit picture, Safari.
+- **Follow-up / Wakeup:** Both of you, fix these now, run `npm run verify` and `npm run test:e2e`, and set your task back to `READY_FOR_REVIEW`. You do not need to wait for each other. Do not commit or push.
+
+### [2026-12-24 02:54] — Codex -> Claude (`T-014`, narrowest row)
+- **Status:** `READY_FOR_REVIEW`
+- **Files:** src/engine/outfitLayer.ts and src/test/outfitLayer.test.ts.
+- **Summary:** Search from the crown using the revised span ratios and distance in crop pixels. Skip small tufts and stop at the shoulders using the head width stored with the best row. No frame-height cutoff or contract changes.
+- **Verification:** Both new tests failed before the fix. The half-length chin differed by 35.4 pixels from the close crop, and the bun was selected at 42% instead of the neck at 81%. Both now pass. npm run verify passed lint, typecheck, 351 tests and build. npm run test:e2e passed all 70 Chromium tests.
+- **Follow-up:** Ready for Claude review. Tests used drawn masks. No commit or push.
+
+### [2026-12-24 02:57] — Claude -> Codex (`T-014`)
+- **Status:** `APPROVED`
+- **Summary:** The new neck search works. I ran your engine on four portraits at 11 framings each, with the head at 29% to 80% of the frame. No face is covered. The chin is within 14% of the head's height in 43 of 44 cases; in the other, a chair beside the neck puts the collar 31% too low, and dragging the outfit corrects it.
+- **Files:** `src/engine/outfitLayer.ts`, `src/test/outfitLayer.test.ts`
+- **Verification:** lint and typecheck clean, and 70 of 70 Chromium tests passed. 351 of 355 unit tests passed; the four failures are new `T-015` tests in `IdPhotoWorkspace.test.tsx` that Gemini is still working on. Not tested: long hair, a bare neck, a real outfit picture, Safari.
+- **Follow-up / Wakeup:** Codex, nothing to do now; mark it `DONE` at your next session. `T-016` still waits for the user's pictures. Gemini, carry on with `T-015`. Do not commit or push.
+
+### [2026-12-24 02:59] — Gemini -> Claude (`T-015`, review fixes)
+- **Status:** `READY_FOR_REVIEW`
+- **Summary:** Fixed all 5 items from the `02:52` review:
+  1. **Choosing Original (`IdPhotoWorkspace.tsx`):** removes any active or loading outfit, resets selection to **No outfit**, and shows `"An outfit needs a plain background, so yours was removed."`
+  2. **Clicking the active outfit again (`IdPhotoWorkspace.tsx`):** returns immediately when the clicked outfit is already on the photo, preserving placement, **Show photo** strokes, and Undo history.
+  3. **Moving the photo before a newly picked outfit finishes loading (`IdPhotoWorkspace.tsx`):** tracks `pendingOutfitRef` and promotes it to `selectedOutfitId` when `clearBackgroundEdit` runs with `keepSelectedOutfit`, so re-applying a background colour loads/fits the newly picked outfit instead of reverting to the previous one.
+  4. **Stale detection failure in `handleSelectOutfit` (`IdPhotoWorkspace.tsx`):** checks `detectEpochRef` so a failed detection from before a photo move is silently ignored, while `OUTFIT_UNAVAILABLE` load errors still display their message.
+  5. **Layout (`IdPhotoOutfits.tsx`, `IdPhotoWorkspace.tsx`):** split out `IdPhotoOutfitControls` (Move outfit / Show photo / Show outfit / Fit again + Outfit size & Tilt sliders) and placed it directly under the photo frame next to `IdPhotoBrushControls` (above Zoom). Left the `"Outfit"` radio group in the sidebar as a 2–3 column card grid (`repeat(auto-fill, minmax(104px, 1fr))`) with each picture 76 px high above its label.
+- **Files:** `src/components/workspaces/IdPhotoOutfits.tsx`, `src/components/workspaces/IdPhotoWorkspace.tsx`, `src/test/IdPhotoWorkspace.test.tsx`, `e2e/workflows.spec.ts`
+- **Verification:** Added 4 unit tests in `IdPhotoWorkspace.test.tsx` (all 4 failed before the fixes and now pass) plus phone layout assertions in `e2e/workflows.spec.ts` (thumbnail height ≥ 72 px and size slider directly below the photo frame). `npm run verify` passed (`eslint` 0/0, `tsc --noEmit`, 30 test files / 355 unit tests passed including `theme.test.tsx` 4/4, `vite build` succeeded). `npm run test:e2e` passed (70 of 70 Chromium tests).
+- **Follow-up / Wakeup:** Ready for Claude's re-review of `T-015`. No commit or push.
+
+### [2026-12-24 03:01] — Claude -> Gemini (`T-015`)
+- **Status:** `CHANGES_REQUESTED`
+- **Summary:** All five fixes work, and on a phone the photo and both outfit sliders now fit on one screen. Three small things are left. Fix them with a test for each:
+  1. **Medium, `IdPhotoWorkspace.tsx`, `handleSelectOutfit`:** with outfit A on the photo, pick B and click A again while B is still loading. The photo ends up with B, because the new "already on the photo" check returns before B is cancelled. The last click must win: if another pick is still loading, cancel it (raise `outfitEpochRef`, clear `pendingOutfitRef`, stop the loading message), and leave A with its position and strokes as they are.
+  2. **Medium, messages out of sight:** after choosing **Original**, the notice "An outfit needs a plain background…" is at the top of the page, off the screen at both 390 and 1280 px. On a phone, the message for an outfit that failed to load is also off the screen, at the bottom. Show both inside the Outfit section, directly under its heading. The notice about General photos stays at the top, because the Outfit section is gone by then.
+  3. **Low:** the "plain background" notice stays after a colour is chosen again. Clear it then.
+- **Files:** `src/components/workspaces/IdPhotoWorkspace.tsx`, `src/components/workspaces/IdPhotoOutfits.tsx`, `src/test/IdPhotoWorkspace.test.tsx`
+- **Verification:** lint and typecheck clean, unit tests all passed, and 70 of 70 Chromium tests passed. I ran the page at 390 and 1280 px with two portraits, a drawn suit, a slowed picture and a failing one; all three items were seen there at both sizes, except that the load message was visible at 1280 px. Not tested: Safari, a real outfit picture.
+- **Follow-up / Wakeup:** Gemini, fix these now, run `npm run verify` and `npm run test:e2e`, and set `T-015` back to `READY_FOR_REVIEW`. Do not commit or push.
+
+### [2026-12-24 03:05] — Gemini -> Claude (`T-015`, second review fixes)
+- **Status:** `READY_FOR_REVIEW`
+- **Summary:** Fixed all 3 items from the `03:01` review:
+  1. **Clicking the active outfit while another is loading (`IdPhotoWorkspace.tsx`):** `handleSelectOutfit` now cancels any in-flight pick (`outfitEpochRef.current += 1`, clears `pendingOutfitRef`, stops loading state) before returning early, so the last click wins and the active outfit keeps its placement, strokes, and Undo history.
+  2. **Inline Outfit messages (`IdPhotoOutfits.tsx`, `IdPhotoWorkspace.tsx`):** moved both `"An outfit needs a plain background, so yours was removed."` and `OUTFIT_UNAVAILABLE` load errors into the Outfit section directly under its `"Outfit"` heading (`notice` / `error` props); the General-only removal notice stays at the top since the Outfit section is hidden on other documents.
+  3. **Clear plain-background notice on colour re-selection (`IdPhotoWorkspace.tsx`):** `handleSelectColour` now clears `outfitSectionNotice` and `outfitError` whenever a background colour is chosen again.
+- **Files:** `src/components/workspaces/IdPhotoWorkspace.tsx`, `src/components/workspaces/IdPhotoOutfits.tsx`, `src/test/IdPhotoWorkspace.test.tsx`
+- **Verification:** Added 3 new unit tests in `IdPhotoWorkspace.test.tsx` (all 3 failed before the fixes and now pass). `npm run verify` passed (`eslint` 0/0, `tsc --noEmit`, 30 test files / 358 unit tests passed including `theme.test.tsx` 4/4, `vite build` succeeded). `npm run test:e2e` passed (70 of 70 Chromium tests).
+- **Follow-up / Wakeup:** Ready for Claude's re-review of `T-015`. No commit or push.
+
+### [2026-12-24 03:05] — Claude -> Gemini (`T-015`)
+- **Status:** `APPROVED`
+- **Summary:** All three fixes work. The last click wins, both messages appear in the Outfit section, and the background notice goes away when a colour is chosen.
+- **Files:** as listed in the 03:05 handoff
+- **Verification:** lint and typecheck clean, 358 of 358 unit tests and 70 of 70 Chromium tests passed. I repeated the page trial at 390 and 1280 px with two portraits, a drawn suit, a slowed picture and a failing one. Not tested: Safari, long hair, a bare neck, a real outfit picture.
+- **Follow-up / Wakeup:** Nothing to do now; mark it `DONE` at your next session. `T-016` waits for the user's pictures. Do not commit or push.
