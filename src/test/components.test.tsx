@@ -9,7 +9,7 @@ import { CropWorkspace } from '../components/workspaces/CropWorkspace';
 import { AddPagesWorkspace } from '../components/workspaces/AddPagesWorkspace';
 
 describe('UI Component Tests', () => {
-  it('renders Dashboard with all 7 workspace cards and navigates on click', () => {
+  it('renders Dashboard with all 8 tools and navigates on click', () => {
     const handleNavigate = vi.fn();
     render(<Dashboard onNavigate={handleNavigate} />);
 
@@ -20,21 +20,18 @@ describe('UI Component Tests', () => {
     expect(screen.getByRole('heading', { name: 'Compress PDF' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Crop PDF' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Add Pages' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'ID Photo' })).toBeInTheDocument();
 
-    const mergeCard = screen.getByLabelText(/Open Merge PDFs/i);
-    fireEvent.click(mergeCard);
+    fireEvent.click(screen.getByRole('button', { name: 'Merge PDFs' }));
     expect(handleNavigate).toHaveBeenCalledWith('merge');
 
-    const compressCard = screen.getByLabelText(/Open Compress PDF/i);
-    fireEvent.click(compressCard);
+    fireEvent.click(screen.getByRole('button', { name: 'Compress PDF' }));
     expect(handleNavigate).toHaveBeenCalledWith('compress');
 
-    const cropCard = screen.getByLabelText(/Open Crop PDF/i);
-    fireEvent.click(cropCard);
+    fireEvent.click(screen.getByRole('button', { name: 'Crop PDF' }));
     expect(handleNavigate).toHaveBeenCalledWith('crop');
 
-    const addPagesCard = screen.getByLabelText(/Open Add Pages/i);
-    fireEvent.click(addPagesCard);
+    fireEvent.click(screen.getByRole('button', { name: 'Add Pages' }));
     expect(handleNavigate).toHaveBeenCalledWith('add-pages');
   });
 

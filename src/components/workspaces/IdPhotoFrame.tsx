@@ -316,14 +316,14 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
           y={crownTopPct}
           width="100"
           height={Math.max(0.5, crownBottomPct - crownTopPct)}
-          fill="rgba(6, 182, 212, 0.14)"
+          fill="var(--on-photo-crown-fill)"
         />
         <line
           x1="0"
           y1={crownTopPct}
           x2="100"
           y2={crownTopPct}
-          stroke="#22d3ee"
+          stroke="var(--on-photo-crown)"
           strokeWidth="0.6"
           strokeDasharray="3 2"
         />
@@ -332,7 +332,7 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
           y1={crownBottomPct}
           x2="100"
           y2={crownBottomPct}
-          stroke="#22d3ee"
+          stroke="var(--on-photo-crown)"
           strokeWidth="0.6"
           strokeDasharray="3 2"
         />
@@ -341,7 +341,7 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
           y1={chinPct}
           x2="100"
           y2={chinPct}
-          stroke="#fbbf24"
+          stroke="var(--on-photo-chin)"
           strokeWidth="0.6"
           strokeDasharray="3 2"
         />
@@ -351,7 +351,7 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
           rx={headRadiusX}
           ry={headRadiusY}
           fill="none"
-          stroke="rgba(255, 255, 255, 0.8)"
+          stroke="var(--on-photo-oval)"
           strokeWidth="0.7"
           strokeDasharray="2.5 2"
         />
@@ -385,8 +385,8 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
           margin: 0 auto;
           border-radius: var(--radius-md);
           overflow: hidden;
-          border: 2px solid var(--border-medium);
-          background: #ffffff;
+          border: 2px solid var(--border-strong);
+          background: var(--on-photo-canvas-bg);
           cursor: grab;
           touch-action: none;
           user-select: none;
@@ -400,8 +400,8 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
           cursor: crosshair;
         }
         .id-photo-frame:focus-visible {
-          border-color: var(--accent-cyan);
-          box-shadow: var(--shadow-glow-cyan);
+          border-color: var(--accent-primary);
+          box-shadow: var(--shadow-md);
         }
         .id-photo-canvas {
           display: block;
@@ -419,8 +419,8 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
           position: absolute;
           transform: translate(-50%, -50%);
           border-radius: 999px;
-          border: 2px solid #22d3ee;
-          box-shadow: 0 0 0 1px rgba(9, 13, 22, 0.7);
+          border: 2px solid var(--on-photo-brush-ring);
+          box-shadow: 0 0 0 1px var(--on-photo-brush-shadow);
           pointer-events: none;
         }
         .guide-label {
@@ -432,14 +432,14 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
           letter-spacing: 0.03em;
           padding: 0.1rem 0.35rem;
           border-radius: 4px;
-          background: rgba(9, 13, 22, 0.72);
+          background: var(--on-photo-label-bg);
           pointer-events: none;
         }
         .guide-label-crown {
-          color: #67e8f9;
+          color: var(--on-photo-crown-label);
         }
         .guide-label-chin {
-          color: #fde68a;
+          color: var(--on-photo-chin-label);
         }
       `}</style>
     </div>

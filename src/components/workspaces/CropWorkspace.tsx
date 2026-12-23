@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Crop, Download, RotateCcw } from 'lucide-react';
+import { Download, RotateCcw } from 'lucide-react';
 import { Dropzone } from '../common/Dropzone';
+import { WorkspaceHeader } from '../common/WorkspaceHeader';
 import { ProgressBar } from '../common/ProgressBar';
 import { StatusAlert } from '../common/StatusAlert';
 import { CropMargins, PageThumbnail, PdfSource } from '../../engine/types';
@@ -116,16 +117,13 @@ export const CropWorkspace: React.FC = () => {
 
   return (
     <div className="workspace-root">
-      <div className="workspace-header">
-        <div className="workspace-title-box">
-          <div className="workspace-icon crop-icon"><Crop size={24} /></div>
-          <div>
-            <h1 className="workspace-title">Crop PDF</h1>
-            <p className="workspace-subtitle">Trim visible page areas while preserving vector content.</p>
-          </div>
-        </div>
+      <WorkspaceHeader
+        tool="crop"
+        title="Crop PDF"
+        subtitle="Trim visible page areas while preserving vector content."
+      >
         {source && <button className="btn btn-secondary" onClick={reset} disabled={busy}><RotateCcw size={16} />Reset</button>}
-      </div>
+      </WorkspaceHeader>
 
       <div className="workspace-content">
         {!source ? (
@@ -137,7 +135,7 @@ export const CropWorkspace: React.FC = () => {
             disabled={busy}
           />
         ) : (
-          <section className="crop-panel glass-panel">
+          <section className="crop-panel panel">
             <div className="crop-toolbar">
               <div><strong>{source.name}</strong><span>{selected.size} of {thumbnails.length} pages selected</span></div>
               <div className="crop-selection-actions">
@@ -190,7 +188,7 @@ export const CropWorkspace: React.FC = () => {
       </div>
 
       <style>{`
-        .workspace-root{display:flex;flex-direction:column;gap:2rem}.workspace-header,.workspace-title-box{display:flex;align-items:center;gap:1rem}.workspace-header{justify-content:space-between;flex-wrap:wrap}.workspace-icon{width:48px;height:48px;border-radius:var(--radius-md);display:flex;align-items:center;justify-content:center}.crop-icon{background:rgba(139,92,246,.15);color:#a78bfa}.workspace-title{font-size:1.75rem}.workspace-subtitle{font-size:.9rem;color:var(--text-muted)}.workspace-content{display:flex;flex-direction:column;gap:1.25rem}.crop-panel{padding:1.5rem;display:flex;flex-direction:column;gap:1.25rem}.crop-toolbar{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}.crop-toolbar>div:first-child{display:flex;flex-direction:column}.crop-toolbar span{font-size:.85rem;color:var(--text-muted)}.crop-selection-actions{display:flex;gap:.5rem}.margin-controls{display:grid;grid-template-columns:repeat(4,minmax(100px,1fr));gap:1rem;padding:1rem;background:rgba(15,23,42,.5);border-radius:var(--radius-md)}.margin-controls label{display:flex;flex-direction:column;gap:.4rem;font-size:.82rem;font-weight:600;color:var(--text-secondary)}.margin-controls input{padding:.65rem;background:rgba(9,13,22,.8);border:1px solid var(--border-medium);border-radius:var(--radius-sm);color:#fff}.crop-invalid{color:#fda4af;font-size:.85rem}.crop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:1rem}.crop-page{display:flex;flex-direction:column;gap:.5rem;padding:.65rem;border:1px solid var(--border-medium);border-radius:var(--radius-md);color:var(--text-secondary);background:rgba(15,23,42,.45)}.crop-page.selected{border-color:#a78bfa;background:rgba(139,92,246,.12);color:#fff}.crop-preview{position:relative;overflow:hidden;background:#fff;border-radius:var(--radius-sm);aspect-ratio:3/4;display:flex;align-items:center;justify-content:center}.crop-preview img{width:100%;height:100%;object-fit:contain}.crop-mask{position:absolute;border:3px solid #22d3ee;box-shadow:0 0 0 999px rgba(244,63,94,.34);pointer-events:none}.crop-action{align-self:flex-end}@media(max-width:640px){.margin-controls{grid-template-columns:repeat(2,1fr)}.crop-action{width:100%}}
+        .crop-panel{padding:1.5rem;display:flex;flex-direction:column;gap:1.25rem}.crop-toolbar{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}.crop-toolbar>div:first-child{display:flex;flex-direction:column}.crop-toolbar span{font-size:.85rem;color:var(--text-muted)}.crop-selection-actions{display:flex;gap:.5rem}.margin-controls{display:grid;grid-template-columns:repeat(4,minmax(100px,1fr));gap:1rem;padding:1rem;background:var(--surface-sunken);border-radius:var(--radius-md)}.margin-controls label{display:flex;flex-direction:column;gap:.4rem;font-size:.82rem;font-weight:600;color:var(--text-secondary)}.margin-controls input{padding:.65rem;background:var(--surface-field);border:1px solid var(--border-strong);border-radius:var(--radius-sm);color:var(--text-primary)}.crop-invalid{color:var(--accent-rose);font-size:.85rem}.crop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:1rem}.crop-page{display:flex;flex-direction:column;gap:.5rem;padding:.65rem;border:1px solid var(--border-medium);border-radius:var(--radius-md);color:var(--text-secondary);background:var(--surface-sunken)}.crop-page.selected{border-color:var(--accent-primary-border);background:var(--accent-primary-light);color:var(--accent-primary)}.crop-preview{position:relative;overflow:hidden;background:var(--on-photo-canvas-bg);border-radius:var(--radius-sm);aspect-ratio:3/4;display:flex;align-items:center;justify-content:center}.crop-preview img{width:100%;height:100%;object-fit:contain}.crop-mask{position:absolute;border:3px solid var(--on-photo-crop-border);box-shadow:0 0 0 999px var(--on-photo-crop-shade);pointer-events:none}.crop-action{align-self:flex-end}@media(max-width:640px){.margin-controls{grid-template-columns:repeat(2,1fr)}.crop-action{width:100%}}
       `}</style>
     </div>
   );

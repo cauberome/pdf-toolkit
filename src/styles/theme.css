@@ -1,42 +1,83 @@
 :root {
-  /* Color Palette - Refined Dark Theme with Vibrant Accents */
-  --bg-primary: #090d16;
-  --bg-secondary: #0f172a;
-  --bg-tertiary: #1e293b;
-  --bg-card: rgba(15, 23, 42, 0.75);
-  --bg-card-hover: rgba(30, 41, 59, 0.85);
-  --bg-glass: rgba(15, 23, 42, 0.65);
-  --bg-glass-heavy: rgba(10, 15, 30, 0.85);
+  color-scheme: light;
 
-  --border-subtle: rgba(148, 163, 184, 0.12);
-  --border-medium: rgba(148, 163, 184, 0.22);
-  --border-strong: rgba(148, 163, 184, 0.35);
-  --border-accent: rgba(99, 102, 241, 0.4);
+  /* Surfaces — pale green cutting mat and white paper */
+  --bg-primary: #e2efe7;
+  --mat-line: #d3e5da;
+  --bg-secondary: #eef4f0;
+  --bg-tertiary: #c9dbd0;
+  --bg-card: #ffffff;
+  --bg-glass: #ffffff;
+  --bg-glass-heavy: #ffffff;
+  --bg-card-hover: #f7faf8;
+  --surface-sunken: #eef4f0;
+  --surface-field: #ffffff;
+  --on-accent: #ffffff;
+  --overlay: rgba(20, 35, 27, 0.55);
 
-  --text-primary: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
-  --text-dim: #64748b;
+  /* Borders */
+  --border-subtle: #dbe6df;
+  --border-medium: #b9cbc0;
+  --border-strong: #6b8075;
+  --border-accent: #1d56c4;
 
-  --accent-primary: #6366f1;
-  --accent-primary-hover: #4f46e5;
-  --accent-primary-light: rgba(99, 102, 241, 0.15);
-  
-  --accent-cyan: #06b6d4;
-  --accent-cyan-light: rgba(6, 182, 212, 0.15);
+  /* Text */
+  --text-primary: #14231b;
+  --text-secondary: #34443b;
+  --text-muted: #4d5e54;
+  --text-dim: #586a5f;
 
-  --accent-emerald: #10b981;
-  --accent-emerald-light: rgba(16, 185, 129, 0.15);
+  /* Accents — text/icon colour, light tint, and matching border */
+  --accent-primary: #1d56c4;
+  --accent-primary-hover: #17469f;
+  --accent-primary-light: #e3ecfd;
+  --accent-primary-border: #a9c3f5;
 
-  --accent-amber: #f59e0b;
-  --accent-amber-light: rgba(245, 158, 11, 0.15);
+  --accent-cyan: #0b6673;
+  --accent-cyan-light: #ddf1f3;
+  --accent-cyan-border: #9bd3da;
 
-  --accent-rose: #f43f5e;
-  --accent-rose-light: rgba(244, 63, 94, 0.15);
+  --accent-emerald: #13693f;
+  --accent-emerald-light: #dcf3e6;
+  --accent-emerald-border: #97d3b2;
 
-  --gradient-brand: linear-gradient(135deg, #6366f1 0%, #06b6d4 100%);
-  --gradient-card: linear-gradient(180deg, rgba(30, 41, 59, 0.5) 0%, rgba(15, 23, 42, 0.7) 100%);
-  --gradient-glow: radial-gradient(circle at 50% -20%, rgba(99, 102, 241, 0.25), transparent 70%);
+  --accent-amber: #7d5200;
+  --accent-amber-light: #fdf0cf;
+  --accent-amber-border: #e8c879;
+
+  --accent-rose: #b3261e;
+  --accent-rose-light: #fde6e4;
+  --accent-rose-border: #f0b1ac;
+
+  /* Desk drawing palette */
+  --desk-red: #d93a2b;
+  --desk-yellow: #f5b82e;
+  --desk-blue: #2d6cdf;
+  --desk-green: #1f8a5b;
+  --desk-pink: #f2a0b5;
+  --desk-steel: #9fb0a7;
+  --desk-ink: #14231b;
+  --desk-paper: #ffffff;
+  --desk-rule: #c9d6cf;
+
+  /* Marks drawn on top of a photo or page (must show on light and dark pictures) */
+  --on-photo-crown: #22d3ee;
+  --on-photo-crown-fill: rgba(6, 182, 212, 0.14);
+  --on-photo-crown-label: #67e8f9;
+  --on-photo-chin: #fbbf24;
+  --on-photo-chin-label: #fde68a;
+  --on-photo-oval: rgba(255, 255, 255, 0.8);
+  --on-photo-label-bg: rgba(9, 13, 22, 0.72);
+  --on-photo-brush-ring: #22d3ee;
+  --on-photo-brush-shadow: rgba(9, 13, 22, 0.7);
+  --on-photo-crop-mask: rgba(15, 23, 42, 0.72);
+  --on-photo-crop-border: #22d3ee;
+  --on-photo-crop-shade: rgba(244, 63, 94, 0.34);
+  --on-photo-zoom-bg: rgba(9, 13, 22, 0.78);
+  --on-photo-zoom-text: #ffffff;
+  --on-photo-badge-bg: rgba(9, 13, 22, 0.78);
+  --on-photo-badge-text: #ffffff;
+  --on-photo-canvas-bg: #ffffff;
 
   /*
    * Typography — system fonts only.
@@ -45,10 +86,6 @@
    * font licence obligations and the site makes no third-party request. Each
    * stack names the native UI face of every platform in turn and ends at a
    * generic family, so text renders in whatever the device already has.
-   *
-   * A side benefit: scripts these stacks do not cover — Chinese, Japanese,
-   * Korean, Arabic — resolve to the reader's own system font, which is very
-   * likely better than anything shipped here would have been.
    */
   --font-system-sans:
     system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
@@ -59,12 +96,10 @@
     ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas,
     'Liberation Mono', 'Courier New', monospace;
 
-  /* Shadows */
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);
-  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 12px 35px rgba(0, 0, 0, 0.45);
-  --shadow-glow: 0 0 25px rgba(99, 102, 241, 0.25);
-  --shadow-glow-cyan: 0 0 25px rgba(6, 182, 212, 0.25);
+  /* Soft green-black shadows */
+  --shadow-sm: 0 1px 2px rgba(20, 35, 27, 0.1);
+  --shadow-md: 0 4px 14px rgba(20, 35, 27, 0.1);
+  --shadow-lg: 0 14px 34px rgba(20, 35, 27, 0.16);
 
   /* Transitions */
   --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);

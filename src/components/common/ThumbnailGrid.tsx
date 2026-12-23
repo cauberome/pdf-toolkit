@@ -1,6 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, X, ArrowLeft, ArrowRight, GripHorizontal } from 'lucide-react';
 import { PageThumbnail } from '../../engine/types';
+
+const MAX_SETTLING_ITEMS = 12;
+const SETTLE_STAGGER_MS = 30;
 
 export interface PageItem {
   id: string; // unique ID for key
@@ -30,6 +33,26 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
   mode = 'delete-reorder',
 }) => {
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const seenIdsRef = useRef<Set<string>>(new Set());
+
+  const newOrderMap = new Map<string, number>();
+  let newCount = 0;
+  for (const page of pages) {
+    if (!seenIdsRef.current.has(page.id)) {
+      if (newCount < MAX_SETTLING_ITEMS) {
+        newOrderMap.set(page.id, newCount);
+      }
+      newCount += 1;
+    }
+  }
+
+  useEffect(() => {
+    const next = new Set<string>();
+    for (const page of pages) {
+      next.add(page.id);
+    }
+    seenIdsRef.current = next;
+  }, [pages]);
 
   const moveLeft = (index: number) => {
     if (index <= 0) return;
@@ -111,11 +134,14 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
           const isFirst = index === 0;
           const isLast = index === pages.length - 1;
           const isDragging = draggedIndex === index;
+          const settleIndex = newOrderMap.get(page.id);
+          const isSettling = settleIndex !== undefined;
 
           return (
             <div
               key={page.id}
-              className={`page-card ${isKept ? 'is-kept' : 'is-deleted'} ${isDragging ? 'is-dragging' : ''}`}
+              className={`page-card ${isKept ? 'is-kept' : 'is-deleted'} ${isDragging ? 'is-dragging' : ''} ${isSettling ? 'is-settling' : ''}`}
+              style={isSettling ? { animationDelay: `${settleIndex * SETTLE_STAGGER_MS}ms` } : undefined}
               draggable={mode === 'delete-reorder'}
               onDragStart={(e) => handleDragStart(e, index)}
               onDragOver={(e) => handleDragOver(e, index)}
@@ -250,11 +276,11 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
         .warning-pill {
           font-size: 0.75rem;
           font-weight: 600;
-          color: #fda4af;
+          color: var(--accent-rose);
           background: var(--accent-rose-light);
           padding: 0.2rem 0.6rem;
           border-radius: var(--radius-full);
-          border: 1px solid rgba(244, 63, 94, 0.4);
+          border: 1px solid var(--accent-rose-border);
         }
         .grid-selection-actions {
           display: flex;
@@ -286,23 +312,36 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
           box-shadow: var(--shadow-md);
         }
         .page-card.is-kept {
-          border-color: rgba(99, 102, 241, 0.4);
+          border-color: var(--accent-primary-border);
         }
         .page-card.is-deleted {
-          opacity: 0.6;
-          border-color: rgba(244, 63, 94, 0.4);
-          background: rgba(244, 63, 94, 0.04);
+          opacity: 0.65;
+          border-color: var(--accent-rose-border);
+          background: var(--accent-rose-light);
         }
         .page-card.is-dragging {
           opacity: 0.3;
           border-style: dashed;
+        }
+        .page-card.is-settling {
+          animation: thumbSettleIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+        @keyframes thumbSettleIn {
+          from {
+            opacity: 0;
+            transform: translateY(8px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
         }
         .page-card-header {
           display: flex;
           align-items: center;
           justify-content: space-between;
           padding: 0.5rem 0.65rem;
-          background: rgba(0, 0, 0, 0.2);
+          background: var(--surface-sunken);
           border-bottom: 1px solid var(--border-subtle);
         }
         .page-badge {
@@ -324,26 +363,26 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
         }
         .toggle-keep {
           background: var(--accent-emerald-light);
-          color: #6ee7b7;
-          border: 1px solid rgba(16, 185, 129, 0.4);
+          color: var(--accent-emerald);
+          border: 1px solid var(--accent-emerald-border);
         }
         .toggle-keep:hover {
-          background: rgba(16, 185, 129, 0.3);
+          background: var(--accent-emerald-border);
         }
         .toggle-delete {
           background: var(--accent-rose-light);
-          color: #fda4af;
-          border: 1px solid rgba(244, 63, 94, 0.4);
+          color: var(--accent-rose);
+          border: 1px solid var(--accent-rose-border);
         }
         .toggle-delete:hover {
-          background: rgba(244, 63, 94, 0.3);
+          background: var(--accent-rose-border);
         }
         .thumbnail-view {
           height: 220px;
           display: flex;
           align-items: center;
           justify-content: center;
-          background: #ffffff;
+          background: var(--on-photo-canvas-bg);
           position: relative;
           cursor: pointer;
           overflow: hidden;
@@ -353,7 +392,7 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
           max-width: 100%;
           max-height: 100%;
           object-fit: contain;
-          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+          box-shadow: var(--shadow-sm);
         }
         .thumbnail-placeholder {
           color: var(--text-dim);
@@ -362,8 +401,7 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
         .deleted-overlay {
           position: absolute;
           inset: 0;
-          background: rgba(15, 23, 42, 0.7);
-          backdrop-filter: blur(2px);
+          background: var(--on-photo-crop-mask);
           display: flex;
           align-items: center;
           justify-content: center;
@@ -373,19 +411,19 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
           align-items: center;
           gap: 0.35rem;
           padding: 0.4rem 0.85rem;
-          background: #e11d48;
-          color: #ffffff;
+          background: var(--accent-rose);
+          color: var(--on-accent);
           border-radius: var(--radius-sm);
           font-weight: 700;
           font-size: 0.8rem;
-          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+          box-shadow: var(--shadow-md);
         }
         .page-card-footer {
           display: flex;
           align-items: center;
           justify-content: space-between;
           padding: 0.4rem 0.65rem;
-          background: rgba(0, 0, 0, 0.2);
+          background: var(--surface-sunken);
           border-top: 1px solid var(--border-subtle);
         }
         .reorder-btn {
@@ -395,12 +433,12 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
           display: flex;
           align-items: center;
           justify-content: center;
-          background: rgba(255, 255, 255, 0.05);
+          background: var(--bg-card);
           color: var(--text-secondary);
           border: 1px solid var(--border-subtle);
         }
         .reorder-btn:hover:not(:disabled) {
-          background: rgba(255, 255, 255, 0.15);
+          background: var(--bg-tertiary);
           color: var(--text-primary);
         }
         .reorder-btn:disabled {

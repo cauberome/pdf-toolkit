@@ -1,5 +1,15 @@
 import React, { useEffect, useRef } from 'react';
-import { ShieldCheck, Layers, FileEdit, Scissors, Image as ImageIcon, Sparkles, Minimize2, Crop, FilePlus2, Camera } from 'lucide-react';
+import {
+  Layers,
+  FileEdit,
+  Scissors,
+  Image as ImageIcon,
+  Sparkles,
+  Minimize2,
+  Crop,
+  FilePlus2,
+  Camera,
+} from 'lucide-react';
 
 interface HeaderProps {
   currentRoute: string;
@@ -28,19 +38,41 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
   return (
     <header className="header-root" role="banner">
       <div className="app-container header-container">
-        {/* Brand */}
+        {/* Brand: white sheet with folded corner and PDF in --desk-red */}
         <button
+          type="button"
           className="brand-logo"
           onClick={() => onNavigate('')}
           aria-label="PDF Toolkit Home"
         >
-          <div className="logo-icon-wrapper">
-            <span className="logo-text-gradient">PDF</span>
-          </div>
-          <div className="brand-text-block">
+          <svg
+            className="brand-sheet"
+            viewBox="0 0 36 42"
+            width="32"
+            height="37"
+            aria-hidden="true"
+          >
+            <path
+              d="M3 2 H24 L33 11 V39 Q33 40 32 40 H4 Q3 40 3 39 V3 Q3 2 4 2 Z"
+              fill="var(--desk-paper)"
+              stroke="var(--border-medium)"
+              strokeWidth="1.5"
+            />
+            <polygon points="24,2 33,11 24,11" fill="var(--desk-rule)" />
+            <text
+              x="18"
+              y="30"
+              textAnchor="middle"
+              fontSize="10.5"
+              fontWeight="800"
+              fill="var(--desk-red)"
+            >
+              PDF
+            </text>
+          </svg>
+          <span className="brand-text-block">
             <span className="brand-title">PDF Toolkit</span>
-            <span className="brand-subtitle">Private • Browser-Only</span>
-          </div>
+          </span>
         </button>
 
         {/* Navigation */}
@@ -52,10 +84,12 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
               return (
                 <li key={item.id}>
                   <button
+                    type="button"
                     ref={isActive ? activeTabRef : undefined}
                     className={`nav-link ${isActive ? 'active' : ''}`}
                     onClick={() => onNavigate(item.id)}
                     aria-current={isActive ? 'page' : undefined}
+                    aria-label={item.label}
                     title={item.label}
                   >
                     <Icon size={16} className="nav-icon" aria-hidden="true" />
@@ -66,57 +100,37 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
             })}
           </ul>
         </nav>
-
-        {/* Privacy Pill */}
-        <div className="privacy-pill" title="Your documents are never uploaded to any server. All processing runs locally in your browser.">
-          <ShieldCheck size={16} className="privacy-icon" aria-hidden="true" />
-          <span className="privacy-text">100% Client-Side</span>
-        </div>
       </div>
 
       <style>{`
         .header-root {
-          background: rgba(9, 13, 22, 0.85);
-          backdrop-filter: blur(12px);
-          -webkit-backdrop-filter: blur(12px);
+          background: var(--bg-card);
           border-bottom: 1px solid var(--border-subtle);
           position: sticky;
           top: 0;
           z-index: 100;
+          box-shadow: var(--shadow-sm);
         }
         .header-container {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          height: 70px;
+          height: 66px;
           gap: 1rem;
         }
         .brand-logo {
           display: flex;
           align-items: center;
-          gap: 0.75rem;
+          gap: 0.65rem;
           text-align: left;
           background: none;
           border: none;
           cursor: pointer;
           flex-shrink: 0;
         }
-        .logo-icon-wrapper {
-          width: 38px;
-          height: 38px;
-          border-radius: var(--radius-md);
-          background: var(--gradient-brand);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          box-shadow: var(--shadow-glow);
-        }
-        .logo-text-gradient {
-          font-family: var(--font-heading);
-          font-weight: 800;
-          font-size: 0.85rem;
-          color: #ffffff;
-          letter-spacing: -0.05em;
+        .brand-sheet {
+          display: block;
+          flex-shrink: 0;
         }
         .brand-text-block {
           display: flex;
@@ -125,25 +139,17 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
         .brand-title {
           font-family: var(--font-heading);
           font-weight: 700;
-          font-size: 1.15rem;
+          font-size: 1.1rem;
           color: var(--text-primary);
           line-height: 1.1;
           white-space: nowrap;
         }
-        .brand-subtitle {
-          display: none;
-        }
         .header-nav {
           display: flex;
           align-items: center;
-          /* A flex item defaults to min-width:auto, so it refuses to shrink
-             below its content. Without this the eight-item nav pushes the whole
-             page wider than the viewport instead of scrolling inside itself,
-             and the overflow-x below never gets the chance to do anything.
-             The responsive pass predates Compress, Crop, and Add Pages, which
-             is what tipped the row over the edge on a phone. */
           min-width: 0;
           flex: 1 1 auto;
+          justify-content: flex-end;
         }
         .nav-list {
           display: flex;
@@ -152,57 +158,36 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
           list-style: none;
           overflow-x: auto;
           scrollbar-width: thin;
-          /* Same reason as above, one level down. */
           min-width: 0;
         }
         .nav-list > li {
-          /* Keeps each button at its natural size once the row scrolls,
-             rather than squashing them below a usable touch target. */
           flex: 0 0 auto;
         }
         .nav-link {
           display: inline-flex;
           align-items: center;
           gap: 0.35rem;
-          padding: 0.45rem 0.5rem;
+          padding: 0.45rem 0.55rem;
           border-radius: var(--radius-md);
           font-size: 0.875rem;
           font-weight: 500;
           color: var(--text-secondary);
-          transition: all var(--transition-fast);
+          transition: background-color var(--transition-fast), color var(--transition-fast),
+            border-color var(--transition-fast);
           border: 1px solid transparent;
           white-space: nowrap;
         }
         .nav-link:hover {
           color: var(--text-primary);
-          background: rgba(255, 255, 255, 0.05);
+          background: var(--surface-sunken);
         }
         .nav-link.active {
-          color: #ffffff;
-          background: rgba(99, 102, 241, 0.18);
-          border-color: rgba(99, 102, 241, 0.4);
+          color: var(--accent-primary);
+          background: var(--accent-primary-light);
+          border-color: var(--accent-primary-border);
         }
         .nav-icon {
-          color: var(--accent-cyan);
-        }
-        .privacy-pill {
-          display: flex;
-          align-items: center;
-          gap: 0.4rem;
-          padding: 0.4rem;
-          background: var(--accent-emerald-light);
-          border: 1px solid rgba(16, 185, 129, 0.3);
-          border-radius: var(--radius-full);
-          color: #6ee7b7;
-          font-size: 0.78rem;
-          font-weight: 600;
-          flex-shrink: 0;
-        }
-        .privacy-text {
-          display: none;
-        }
-        .privacy-icon {
-          color: var(--accent-emerald);
+          color: currentColor;
         }
         @media (max-width: 1160px) {
           .nav-link span {

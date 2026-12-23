@@ -748,3 +748,221 @@ test.describe('ID Photo', () => {
     expect(duringPaint).not.toEqual(beforePaint);
   });
 });
+
+test.describe('The Desk home page', () => {
+  test('the desk is compact on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('#/');
+    await expect(page.getByRole('heading', { name: 'What does your file need?' })).toBeVisible();
+
+    const metrics = await page.evaluate(() => ({
+      scrollHeight: document.documentElement.scrollHeight,
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    }));
+    expect(metrics.scrollHeight).toBeLessThanOrEqual(1900);
+    expect(metrics.overflow).toBeLessThanOrEqual(1);
+  });
+
+  test('one tap opens a tool', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({
+      baseURL,
+      hasTouch: true,
+      viewport: { width: 390, height: 844 },
+    });
+    const page = await context.newPage();
+    try {
+      await page.goto('#/');
+      await page.getByRole('button', { name: 'Split PDF' }).tap();
+      await expect(page).toHaveURL(/#\/split$/);
+      await expect(page.getByRole('heading', { name: /Split PDF/i })).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('the desk settles', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await page.goto('#/');
+    await expect(page.getByRole('heading', { name: 'What does your file need?' })).toBeVisible();
+    await page.waitForTimeout(6000);
+
+    const running = await page.evaluate(
+      () => document.getAnimations().filter((a) => a.playState === 'running').length,
+    );
+    expect(running).toBe(0);
+  });
+
+  test('reduced motion keeps the desk still', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({
+      baseURL,
+      reducedMotion: 'reduce',
+      viewport: { width: 1280, height: 1000 },
+    });
+    const page = await context.newPage();
+    try {
+      await page.goto('#/');
+      await expect(page.getByRole('heading', { name: 'What does your file need?' })).toBeVisible();
+      await page.waitForTimeout(500);
+
+      const running = await page.evaluate(
+        () => document.getAnimations().filter((a) => a.playState === 'running').length,
+      );
+      expect(running).toBe(0);
+
+      const drawings = page.locator('svg[data-tool]');
+      await expect(drawings).toHaveCount(8);
+      for (let i = 0; i < 8; i++) {
+        await expect(drawings.nth(i)).toBeVisible();
+      }
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('reduced motion keeps tool pages still', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({
+      baseURL,
+      reducedMotion: 'reduce',
+      viewport: { width: 1280, height: 1000 },
+    });
+    const page = await context.newPage();
+    try {
+      await page.goto('#/merge');
+      await expect(page.getByRole('heading', { name: 'Merge PDF Files' })).toBeVisible();
+      await chooseFiles(page, [
+        pdfFile('a.pdf', await createSolidPdf(200, 300, 1)),
+        pdfFile('b.pdf', await createSolidPdf(200, 300, 1)),
+      ]);
+      await expect(page.getByText('2 files selected')).toBeVisible();
+      await page.waitForTimeout(500);
+
+      const running = await page.evaluate(
+        () => document.getAnimations().filter((a) => a.playState === 'running').length,
+      );
+      expect(running).toBe(0);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('all eight drawings have no jump at start or end', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await page.goto('#/');
+    await expect(page.getByRole('heading', { name: 'What does your file need?' })).toBeVisible();
+    // Wait for initial entrance animations to settle.
+    await page.waitForTimeout(4000);
+
+    const mismatches = await page.evaluate(() => {
+      const svgs = Array.from(document.querySelectorAll<SVGSVGElement>('svg[data-tool]'));
+      const issues: string[] = [];
+
+      const rectOf = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x, y: r.y, w: r.width, h: r.height };
+      };
+
+      const diff = (
+        a: { x: number; y: number; w: number; h: number },
+        b: { x: number; y: number; w: number; h: number },
+      ) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h));
+
+      for (const svg of svgs) {
+        const tool = svg.getAttribute('data-tool') ?? 'unknown';
+        // Ensure resting state before measuring rest boxes.
+        svg.setAttribute('data-playing', 'false');
+        const groups = Array.from(svg.querySelectorAll('g[class]'));
+        const restRects = new Map<Element, { x: number; y: number; w: number; h: number }>();
+        for (const g of groups) {
+          restRects.set(g, rectOf(g));
+        }
+
+        // Start animations and pause immediately.
+        svg.setAttribute('data-playing', 'true');
+        const anims = svg.getAnimations({ subtree: true });
+        if (anims.length === 0) {
+          issues.push(`${tool}: no animations found`);
+          continue;
+        }
+
+        for (const a of anims) {
+          a.pause();
+          a.currentTime = 0;
+        }
+        for (const g of groups) {
+          const d = diff(restRects.get(g)!, rectOf(g));
+          if (d > 0.5) {
+            issues.push(`${tool} .${g.getAttribute('class')} start jump: ${d.toFixed(2)}px`);
+          }
+        }
+
+        for (const a of anims) {
+          const timing = a.effect?.getComputedTiming();
+          const dur = typeof timing?.duration === 'number' ? timing.duration : 1300;
+          a.currentTime = dur;
+        }
+        for (const g of groups) {
+          const d = diff(restRects.get(g)!, rectOf(g));
+          if (d > 0.5) {
+            issues.push(`${tool} .${g.getAttribute('class')} end jump: ${d.toFixed(2)}px`);
+          }
+        }
+
+        svg.setAttribute('data-playing', 'false');
+      }
+
+      return issues;
+    });
+
+    expect(mismatches).toEqual([]);
+  });
+
+  test('objects scrolled into view on a phone start within 300 ms', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('#/');
+    await expect(page.getByRole('heading', { name: 'What does your file need?' })).toBeVisible();
+    // Let the initial above-the-fold stagger queue drain.
+    await page.waitForTimeout(1600);
+
+    // Scroll to the bottom where Compress, Crop, and Add Pages live.
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() =>
+            ['compress', 'crop', 'add-pages'].some(
+              (t) => document.querySelector(`svg[data-tool="${t}"]`)?.getAttribute('data-playing') === 'true',
+            ),
+          ),
+        { timeout: 300, intervals: [25, 50, 50, 50, 50, 50] },
+      )
+      .toBe(true);
+  });
+
+  test('dropzone shows a visible keyboard focus outline', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('#/merge');
+    await expect(page.getByRole('heading', { name: 'Merge PDF Files' })).toBeVisible();
+
+    // Tab until #file-dropzone receives keyboard focus (:focus-visible).
+    const dropzone = page.locator('#file-dropzone');
+    for (let i = 0; i < 20; i++) {
+      await page.keyboard.press('Tab');
+      const isFocused = await dropzone.evaluate((el) => document.activeElement === el);
+      if (isFocused) break;
+    }
+
+    await expect(dropzone).toBeFocused();
+    const outline = await dropzone.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        style: style.outlineStyle,
+        width: parseFloat(style.outlineWidth),
+        offset: parseFloat(style.outlineOffset),
+      };
+    });
+    expect(outline.style).not.toBe('none');
+    expect(outline.width).toBeGreaterThanOrEqual(3);
+    expect(outline.offset).toBeGreaterThanOrEqual(3);
+  });
+});

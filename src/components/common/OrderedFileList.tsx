@@ -1,6 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ArrowDown, Trash2, GripVertical, FileText, CheckCircle } from 'lucide-react';
 import { formatFileSize } from '../../engine/validation';
+
+const MAX_SETTLING_ITEMS = 12;
+const SETTLE_STAGGER_MS = 30;
 
 export interface FileListItem {
   id: string;
@@ -22,6 +25,26 @@ export const OrderedFileList: React.FC<OrderedFileListProps> = ({
   onRemove,
 }) => {
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const seenIdsRef = useRef<Set<string>>(new Set());
+
+  const newOrderMap = new Map<string, number>();
+  let newCount = 0;
+  for (const file of files) {
+    if (!seenIdsRef.current.has(file.id)) {
+      if (newCount < MAX_SETTLING_ITEMS) {
+        newOrderMap.set(file.id, newCount);
+      }
+      newCount += 1;
+    }
+  }
+
+  useEffect(() => {
+    const next = new Set<string>();
+    for (const file of files) {
+      next.add(file.id);
+    }
+    seenIdsRef.current = next;
+  }, [files]);
 
   const moveUp = (index: number) => {
     if (index <= 0) return;
@@ -84,11 +107,14 @@ export const OrderedFileList: React.FC<OrderedFileListProps> = ({
           const isFirst = index === 0;
           const isLast = index === files.length - 1;
           const isDragging = draggedIndex === index;
+          const settleIndex = newOrderMap.get(file.id);
+          const isSettling = settleIndex !== undefined;
 
           return (
             <li
               key={file.id}
-              className={`file-item ${isDragging ? 'is-dragging' : ''}`}
+              className={`file-item ${isDragging ? 'is-dragging' : ''} ${isSettling ? 'is-settling' : ''}`}
+              style={isSettling ? { animationDelay: `${settleIndex * SETTLE_STAGGER_MS}ms` } : undefined}
               draggable
               onDragStart={(e) => handleDragStart(e, index)}
               onDragOver={(e) => handleDragOver(e, index)}
@@ -205,6 +231,19 @@ export const OrderedFileList: React.FC<OrderedFileListProps> = ({
           opacity: 0.4;
           border-style: dashed;
         }
+        .file-item.is-settling {
+          animation: deskSettleIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+        @keyframes deskSettleIn {
+          from {
+            opacity: 0;
+            transform: translateY(8px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
         .file-drag-handle {
           color: var(--text-dim);
           display: flex;
@@ -263,13 +302,13 @@ export const OrderedFileList: React.FC<OrderedFileListProps> = ({
           display: flex;
           align-items: center;
           justify-content: center;
-          background: rgba(255, 255, 255, 0.04);
+          background: var(--surface-sunken);
           color: var(--text-secondary);
           border: 1px solid var(--border-subtle);
           transition: all var(--transition-fast);
         }
         .file-action-btn:hover:not(:disabled) {
-          background: rgba(255, 255, 255, 0.12);
+          background: var(--bg-tertiary);
           color: var(--text-primary);
         }
         .file-action-btn:disabled {
@@ -279,7 +318,21 @@ export const OrderedFileList: React.FC<OrderedFileListProps> = ({
         .file-action-btn.delete-btn:hover:not(:disabled) {
           background: var(--accent-rose-light);
           color: var(--accent-rose);
-          border-color: rgba(244, 63, 94, 0.4);
+          border-color: var(--accent-rose-border);
+        }
+        @media (max-width: 480px) {
+          .file-item {
+            flex-wrap: wrap;
+          }
+          .file-info {
+            flex: 1 1 160px;
+          }
+          .file-actions {
+            flex-basis: 100%;
+            justify-content: flex-end;
+            padding-top: 0.45rem;
+            border-top: 1px solid var(--border-subtle);
+          }
         }
       `}</style>
     </div>

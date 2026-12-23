@@ -103,74 +103,104 @@ export const Dropzone: React.FC<DropzoneProps> = ({
         aria-hidden="true"
       />
 
-      <div className="dropzone-icon-box">
-        {isDragOver ? (
-          <UploadCloud size={36} className="dropzone-icon animate-bounce" />
-        ) : (
-          <FileType size={36} className="dropzone-icon" />
-        )}
-      </div>
+      <div className="dropzone-sheet">
+        <span className="dropzone-fold" aria-hidden="true" />
 
-      <div className="dropzone-content">
-        <p className="dropzone-title">{title}</p>
-        <p className="dropzone-subtitle">{subtitle}</p>
-      </div>
+        <div className="dropzone-icon-box">
+          {isDragOver ? (
+            <UploadCloud size={32} className="dropzone-icon" />
+          ) : (
+            <FileType size={32} className="dropzone-icon" />
+          )}
+        </div>
 
-      <div className="dropzone-browse-badge">
-        <span>Choose {multiple ? 'Files' : 'File'}</span>
+        <div className="dropzone-content">
+          <p className="dropzone-title">{title}</p>
+          <p className="dropzone-subtitle">{subtitle}</p>
+        </div>
+
+        <div className="dropzone-browse-badge">
+          <span>Choose {multiple ? 'Files' : 'File'}</span>
+        </div>
       </div>
 
       <style>{`
         .dropzone-root {
-          border: 2px dashed var(--border-strong);
-          background: rgba(15, 23, 42, 0.45);
-          border-radius: var(--radius-lg);
-          padding: 3rem 1.5rem;
+          cursor: pointer;
+          position: relative;
+          outline: none;
+          filter: drop-shadow(0 1px 2px var(--border-subtle));
+          transition: transform var(--transition-fast);
+        }
+        .dropzone-sheet {
+          position: relative;
+          background: var(--bg-card);
+          border: 1px solid var(--border-strong);
+          padding: 2.75rem 1.5rem;
           display: flex;
           flex-direction: column;
           align-items: center;
           justify-content: center;
           gap: 1rem;
           text-align: center;
-          cursor: pointer;
-          transition: all var(--transition-normal);
-          position: relative;
-          outline: none;
+          clip-path: polygon(0 0, calc(100% - 28px) 0, 100% 28px, 100% 100%, 0 100%);
+          transition: background-color var(--transition-fast), border-color var(--transition-fast),
+            transform var(--transition-fast);
         }
-        .dropzone-root:hover:not(.disabled) {
+        .dropzone-fold {
+          position: absolute;
+          top: 0;
+          right: 0;
+          width: 28px;
+          height: 28px;
+          background: var(--desk-rule);
+          clip-path: polygon(0 0, 0 100%, 100% 100%);
+          transform-origin: 100% 0;
+          transition: transform var(--transition-fast), background-color var(--transition-fast);
+          pointer-events: none;
+        }
+        .dropzone-root:hover:not(.disabled) .dropzone-sheet {
           border-color: var(--accent-primary);
-          background: rgba(99, 102, 241, 0.06);
+          background: var(--bg-card-hover);
           transform: translateY(-2px);
         }
-        .dropzone-root:focus-visible {
-          border-color: var(--accent-cyan);
-          box-shadow: var(--shadow-glow-cyan);
+        .dropzone-root:hover:not(.disabled) .dropzone-fold {
+          transform: scale(1.15);
         }
-        .dropzone-root.drag-over {
-          border-color: var(--accent-cyan);
-          background: rgba(6, 182, 212, 0.12);
-          transform: scale(1.01);
-          box-shadow: var(--shadow-glow-cyan);
+        .dropzone-root:focus-visible {
+          outline: 3px solid var(--accent-primary);
+          outline-offset: 3px;
+        }
+        .dropzone-root:focus-visible .dropzone-sheet {
+          border-color: var(--accent-primary);
+        }
+        .dropzone-root.drag-over .dropzone-sheet {
+          border-color: var(--accent-primary);
+          background: var(--accent-primary-light);
+          transform: translateY(-4px);
+        }
+        .dropzone-root.drag-over .dropzone-fold {
+          transform: scale(1.45);
+          background: var(--accent-primary-border);
         }
         .dropzone-root.disabled {
           opacity: 0.5;
           cursor: not-allowed;
         }
         .dropzone-icon-box {
-          width: 64px;
-          height: 64px;
+          width: 56px;
+          height: 56px;
           border-radius: var(--radius-full);
-          background: rgba(99, 102, 241, 0.12);
-          border: 1px solid rgba(99, 102, 241, 0.3);
+          background: var(--accent-primary-light);
+          border: 1px solid var(--accent-primary-border);
           display: flex;
           align-items: center;
           justify-content: center;
-          color: var(--accent-cyan);
+          color: var(--accent-primary);
           transition: transform var(--transition-fast);
         }
         .dropzone-root:hover:not(.disabled) .dropzone-icon-box {
-          transform: scale(1.08);
-          background: rgba(99, 102, 241, 0.2);
+          transform: scale(1.06);
         }
         .dropzone-title {
           font-size: 1.15rem;
@@ -188,14 +218,16 @@ export const Dropzone: React.FC<DropzoneProps> = ({
           font-size: 0.85rem;
           font-weight: 600;
           border-radius: var(--radius-md);
-          background: rgba(255, 255, 255, 0.08);
+          background: var(--surface-sunken);
           color: var(--text-primary);
-          border: 1px solid var(--border-medium);
-          transition: background var(--transition-fast);
+          border: 1px solid var(--border-strong);
+          transition: background-color var(--transition-fast), border-color var(--transition-fast),
+            color var(--transition-fast);
         }
         .dropzone-root:hover:not(.disabled) .dropzone-browse-badge {
-          background: rgba(99, 102, 241, 0.25);
-          border-color: rgba(99, 102, 241, 0.5);
+          background: var(--accent-primary-light);
+          color: var(--accent-primary);
+          border-color: var(--accent-primary-border);
         }
       `}</style>
     </div>

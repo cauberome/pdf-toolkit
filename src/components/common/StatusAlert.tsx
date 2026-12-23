@@ -63,28 +63,27 @@ export const StatusAlert: React.FC<StatusAlertProps> = ({
           padding: 1rem 1.25rem;
           border-radius: var(--radius-md);
           margin: 1rem 0;
-          backdrop-filter: blur(8px);
           animation: fadeIn 0.25s ease-out;
         }
         .alert-error {
-          background: rgba(244, 63, 94, 0.12);
-          border: 1px solid rgba(244, 63, 94, 0.35);
-          color: #fecdd3;
+          background: var(--accent-rose-light);
+          border: 1px solid var(--accent-rose-border);
+          color: var(--accent-rose);
         }
         .alert-success {
-          background: rgba(16, 185, 129, 0.12);
-          border: 1px solid rgba(16, 185, 129, 0.35);
-          color: #a7f3d0;
+          background: var(--accent-emerald-light);
+          border: 1px solid var(--accent-emerald-border);
+          color: var(--accent-emerald);
         }
         .alert-warning {
-          background: rgba(245, 158, 11, 0.12);
-          border: 1px solid rgba(245, 158, 11, 0.35);
-          color: #fde68a;
+          background: var(--accent-amber-light);
+          border: 1px solid var(--accent-amber-border);
+          color: var(--accent-amber);
         }
         .alert-info {
-          background: rgba(6, 182, 212, 0.12);
-          border: 1px solid rgba(6, 182, 212, 0.35);
-          color: #cffafe;
+          background: var(--accent-cyan-light);
+          border: 1px solid var(--accent-cyan-border);
+          color: var(--accent-cyan);
         }
         .alert-icon-container {
           flex-shrink: 0;
@@ -101,7 +100,7 @@ export const StatusAlert: React.FC<StatusAlertProps> = ({
           font-weight: 700;
           font-size: 0.92rem;
           margin-bottom: 0.2rem;
-          color: #ffffff;
+          color: var(--text-primary);
         }
         .alert-message {
           font-size: 0.85rem;
@@ -112,14 +111,14 @@ export const StatusAlert: React.FC<StatusAlertProps> = ({
           background: none;
           border: none;
           color: inherit;
-          opacity: 0.7;
+          opacity: 0.75;
           cursor: pointer;
           padding: 0.2rem;
           border-radius: var(--radius-sm);
         }
         .alert-dismiss-btn:hover {
           opacity: 1;
-          background: rgba(255, 255, 255, 0.1);
+          background: var(--surface-sunken);
         }
       `}</style>
     </div>

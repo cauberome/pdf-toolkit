@@ -7,8 +7,8 @@ describe('App Route Navigation & Workspaces Integration', () => {
     window.location.hash = '#/';
     render(<App />);
 
-    expect(screen.getByRole('heading', { name: /Fast, Private & In-Browser/i })).toBeInTheDocument();
-    expect(screen.getByText(/Next-Gen Browser PDF Engine/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /What does your file need\?/i })).toBeInTheDocument();
+    expect(screen.getByText(/Everything runs in this browser\. Your files are never uploaded\./i)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Merge PDFs' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Delete & Reorder' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Split PDF' })).toBeInTheDocument();
@@ -16,6 +16,7 @@ describe('App Route Navigation & Workspaces Integration', () => {
     expect(screen.getByRole('heading', { name: 'Compress PDF' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Crop PDF' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Add Pages' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'ID Photo' })).toBeInTheDocument();
   });
 
   it('navigates to Merge workspace on hash change', async () => {

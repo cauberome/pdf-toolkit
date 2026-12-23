@@ -1,0 +1,212 @@
+.desk-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.desk-art g {
+  transform-box: view-box;
+}
+
+/* 1. Merge: sheets slide together, red stapler presses once, lifts to reveal staple */
+.desk-art[data-playing='true'] .merge-sheet-left {
+  transform-origin: 90px 104px;
+  animation: mergeSheetLeft 1.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+.desk-art[data-playing='true'] .merge-sheet-right {
+  transform-origin: 146px 104px;
+  animation: mergeSheetRight 1.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+.desk-art[data-playing='true'] .merge-stapler {
+  animation: mergeStaplerLift 1.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+.desk-art[data-playing='true'] .merge-stapler-arm {
+  transform-origin: 178px 60px;
+  animation: mergeStaplerPress 1.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+.desk-art[data-playing='true'] .merge-staple {
+  animation: mergeStapleMark 1.3s ease forwards;
+}
+
+@keyframes mergeSheetLeft {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  28%, 82% { transform: translate(22px, 0) rotate(5deg); }
+}
+@keyframes mergeSheetRight {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  28%, 82% { transform: translate(-22px, 0) rotate(-4deg); }
+}
+@keyframes mergeStaplerPress {
+  0%, 26%, 58%, 100% { transform: rotate(0deg); }
+  42%, 50% { transform: rotate(-14deg); }
+}
+@keyframes mergeStaplerLift {
+  0%, 54%, 100% { transform: translate(0, 0); }
+  68%, 82% { transform: translate(0, -28px); }
+}
+@keyframes mergeStapleMark {
+  0%, 46%, 100% { opacity: 0; }
+  52%, 84% { opacity: 1; }
+}
+
+/* 2. Split: scissors snip along the dashed line and two halves move apart */
+.desk-art[data-playing='true'] .split-top {
+  animation: splitHalfTop 1.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+.desk-art[data-playing='true'] .split-bottom {
+  animation: splitHalfBottom 1.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+.desk-art[data-playing='true'] .split-scissors {
+  animation: splitScissorsRun 1.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+.desk-art[data-playing='true'] .split-blade-top {
+  transform-origin: 174px 92px;
+  animation: splitBladeTop 1.3s ease-in-out forwards;
+}
+.desk-art[data-playing='true'] .split-blade-bottom {
+  transform-origin: 174px 92px;
+  animation: splitBladeBottom 1.3s ease-in-out forwards;
+}
+
+@keyframes splitScissorsRun {
+  0%, 100% { transform: translate(0, 0); }
+  55% { transform: translate(-110px, 0); }
+  78% { transform: translate(-110px, 0); }
+}
+@keyframes splitBladeTop {
+  0%, 100% { transform: rotate(0deg); }
+  14%, 34%, 54% { transform: rotate(-10deg); }
+  24%, 44% { transform: rotate(6deg); }
+}
+@keyframes splitBladeBottom {
+  0%, 100% { transform: rotate(0deg); }
+  14%, 34%, 54% { transform: rotate(10deg); }
+  24%, 44% { transform: rotate(-6deg); }
+}
+@keyframes splitHalfTop {
+  0%, 48%, 100% { transform: translate(0, 0); }
+  66%, 80% { transform: translate(0, -14px); }
+}
+@keyframes splitHalfBottom {
+  0%, 48%, 100% { transform: translate(0, 0); }
+  66%, 80% { transform: translate(0, 14px); }
+}
+
+/* 3. ID Photo: camera flashes and plain light blue background wipes across */
+.desk-art .photo-flash {
+  transform-origin: 190px 58px;
+  transform: scale(0.5);
+}
+.desk-art .photo-blue-bg {
+  transform-origin: 54px 90px;
+  transform: scaleX(0);
+}
+.desk-art[data-playing='true'] .photo-flash {
+  animation: photoFlash 1.3s ease forwards;
+}
+.desk-art[data-playing='true'] .photo-blue-bg {
+  animation: photoBlueWipe 1.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes photoFlash {
+  0%, 14%, 100% { opacity: 0; transform: scale(0.5); }
+  22% { opacity: 1; transform: scale(1.25); }
+  36% { opacity: 0; transform: scale(0.8); }
+}
+@keyframes photoBlueWipe {
+  0%, 24%, 100% { transform: scaleX(0); opacity: 0; }
+  26% { opacity: 1; }
+  56%, 82% { transform: scaleX(1); opacity: 1; }
+  94% { opacity: 0; }
+}
+
+/* 4. Edit: cards 3 and 2 swap in an arc */
+.desk-art[data-playing='true'] .edit-card-3 {
+  animation: editSwapRight 1.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+.desk-art[data-playing='true'] .edit-card-2 {
+  animation: editSwapLeft 1.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes editSwapRight {
+  0%, 100% { transform: translate(0, 0); }
+  32% { transform: translate(31px, -22px); }
+  60%, 78% { transform: translate(62px, 0); }
+}
+@keyframes editSwapLeft {
+  0%, 100% { transform: translate(0, 0); }
+  32% { transform: translate(-31px, 20px); }
+  60%, 78% { transform: translate(-62px, 0); }
+}
+
+/* 5. Convert: photo goes in top of blue machine, sheet comes out below */
+.desk-art[data-playing='true'] .convert-photo-in {
+  animation: convertIn 1.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+.desk-art[data-playing='true'] .convert-sheet-out {
+  animation: convertOut 1.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes convertIn {
+  0%, 100% { transform: translate(0, 0); opacity: 1; }
+  45%, 70% { transform: translate(0, 42px); opacity: 1; }
+}
+@keyframes convertOut {
+  0%, 22%, 100% { transform: translate(0, 0); }
+  62%, 82% { transform: translate(0, 22px); }
+}
+
+/* 6. Compress: green press plate comes down and paper stack gets thinner */
+.desk-art[data-playing='true'] .compress-plate {
+  animation: compressPlateDown 1.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+.desk-art[data-playing='true'] .compress-stack {
+  transform-origin: 120px 154px;
+  animation: compressStackSquish 1.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes compressPlateDown {
+  0%, 100% { transform: translate(0, 0); }
+  48%, 74% { transform: translate(0, 26px); }
+}
+@keyframes compressStackSquish {
+  0%, 100% { transform: scaleY(1); }
+  48%, 74% { transform: scaleY(0.55); }
+}
+
+/* 7. Crop: trimmer arm comes down and strip falls away */
+.desk-art[data-playing='true'] .crop-arm {
+  transform-origin: 162px 44px;
+  animation: cropArmCut 1.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+.desk-art[data-playing='true'] .crop-strip {
+  transform-origin: 172px 104px;
+  animation: cropStripFall 1.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes cropArmCut {
+  0%, 100% { transform: rotate(0deg); }
+  42%, 68% { transform: rotate(24deg); }
+}
+@keyframes cropStripFall {
+  0%, 38%, 100% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  74% { transform: translate(22px, 28px) rotate(14deg); opacity: 0; }
+  84% { opacity: 0; }
+}
+
+/* 8. Add Pages: pink sheet drops onto the open blue ring binder */
+.desk-art[data-playing='true'] .add-pink-sheet {
+  animation: addSheetDrop 1.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes addSheetDrop {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  48%, 78% { transform: translate(0, 34px) rotate(0deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk-art * {
+    animation: none !important;
+  }
+}

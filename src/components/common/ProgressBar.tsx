@@ -60,17 +60,16 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
         .progress-track {
           width: 100%;
           height: 8px;
-          background: rgba(255, 255, 255, 0.08);
+          background: var(--bg-tertiary);
           border-radius: var(--radius-full);
           overflow: hidden;
           position: relative;
         }
         .progress-fill {
           height: 100%;
-          background: var(--gradient-brand);
+          background: var(--accent-primary);
           border-radius: var(--radius-full);
           transition: width 200ms ease-out;
-          box-shadow: 0 0 10px rgba(99, 102, 241, 0.5);
         }
         .progress-fill.indeterminate {
           position: absolute;

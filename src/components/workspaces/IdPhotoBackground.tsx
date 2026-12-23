@@ -137,9 +137,16 @@ export const IdPhotoBackground: React.FC<IdPhotoBackgroundProps> = ({
 }) => {
   if (policy === 'banned') {
     return (
-      <div className="bg-controls-section">
+      <div className="bg-controls-section bg-controls-banned">
         <span className="spec-label">Change background</span>
-        <span className="spec-value">Off: Taiwan does not accept edited photos.</span>
+        <p className="spec-value">Off: Taiwan does not accept edited photos.</p>
+        <style>{`
+          .bg-controls-banned {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+          }
+        `}</style>
       </div>
     );
   }
@@ -241,7 +248,7 @@ export const IdPhotoBackground: React.FC<IdPhotoBackgroundProps> = ({
           align-items: flex-start;
           gap: 0.45rem;
           font-size: 0.84rem;
-          color: #fde68a;
+          color: var(--accent-amber);
         }
         .bg-download-hint {
           font-size: 0.8rem;
@@ -265,7 +272,7 @@ export const IdPhotoBackground: React.FC<IdPhotoBackgroundProps> = ({
           padding: 0.4rem 0.7rem;
           border-radius: var(--radius-sm);
           border: 1px solid var(--border-medium);
-          background: rgba(15, 23, 42, 0.55);
+          background: var(--surface-sunken);
           color: var(--text-secondary);
           font-size: 0.83rem;
           font-weight: 600;
@@ -274,12 +281,13 @@ export const IdPhotoBackground: React.FC<IdPhotoBackgroundProps> = ({
         }
         .bg-swatch-btn:hover:not(:disabled) {
           color: var(--text-primary);
-          border-color: var(--accent-cyan);
+          border-color: var(--accent-primary);
+          background: var(--bg-tertiary);
         }
         .bg-swatch-btn.active {
-          color: #ffffff;
-          background: rgba(14, 165, 233, 0.22);
-          border-color: var(--accent-cyan);
+          color: var(--accent-primary);
+          background: var(--accent-primary-light);
+          border-color: var(--accent-primary-border);
         }
         .bg-swatch-btn:disabled {
           opacity: 0.45;
@@ -289,7 +297,7 @@ export const IdPhotoBackground: React.FC<IdPhotoBackgroundProps> = ({
           width: 12px;
           height: 12px;
           border-radius: 999px;
-          border: 1px solid rgba(15, 23, 42, 0.6);
+          border: 1px solid var(--border-strong);
           flex-shrink: 0;
         }
         .bg-custom-input {
@@ -297,17 +305,17 @@ export const IdPhotoBackground: React.FC<IdPhotoBackgroundProps> = ({
           height: 30px;
           padding: 2px;
           border-radius: var(--radius-sm);
-          border: 1px solid var(--border-medium);
-          background: rgba(15, 23, 42, 0.55);
+          border: 1px solid var(--border-strong);
+          background: var(--surface-field);
           cursor: pointer;
         }
         .bg-status-note {
           font-size: 0.84rem;
-          color: #67e8f9;
+          color: var(--accent-cyan);
         }
         .bg-reapply-note {
           font-size: 0.84rem;
-          color: #fde68a;
+          color: var(--accent-amber);
         }
       `}</style>
     </div>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Layers, Download, RotateCcw } from 'lucide-react';
+import { Download, RotateCcw } from 'lucide-react';
 import { Dropzone } from '../common/Dropzone';
+import { WorkspaceHeader } from '../common/WorkspaceHeader';
 import { OrderedFileList, FileListItem } from '../common/OrderedFileList';
 import { ProgressBar } from '../common/ProgressBar';
 import { StatusAlert } from '../common/StatusAlert';
@@ -143,20 +144,11 @@ export const MergeWorkspace: React.FC = () => {
 
   return (
     <div className="workspace-root">
-      {/* Header */}
-      <div className="workspace-header">
-        <div className="workspace-title-box">
-          <div className="workspace-icon" style={{ background: 'rgba(99, 102, 241, 0.15)', color: '#818cf8' }}>
-            <Layers size={24} />
-          </div>
-          <div>
-            <h1 className="workspace-title">Merge PDF Files</h1>
-            <p className="workspace-subtitle">
-              Combine multiple PDF documents into one single file in your desired order.
-            </p>
-          </div>
-        </div>
-
+      <WorkspaceHeader
+        tool="merge"
+        title="Merge PDF Files"
+        subtitle="Combine multiple PDF documents into one single file in your desired order."
+      >
         {loadedPdfs.length > 0 && (
           <button
             type="button"
@@ -168,7 +160,7 @@ export const MergeWorkspace: React.FC = () => {
             <span>Reset</span>
           </button>
         )}
-      </div>
+      </WorkspaceHeader>
 
       {/* Main workspace content */}
       <div className="workspace-content">
@@ -208,7 +200,7 @@ export const MergeWorkspace: React.FC = () => {
 
         {/* File List and summary */}
         {loadedPdfs.length > 0 && (
-          <div className="merge-summary-card glass-panel">
+          <div className="merge-summary-card panel">
             <OrderedFileList
               files={fileListItems}
               onReorder={handleReorder}
@@ -261,45 +253,6 @@ export const MergeWorkspace: React.FC = () => {
       />
 
       <style>{`
-        .workspace-root {
-          display: flex;
-          flex-direction: column;
-          gap: 2rem;
-        }
-        .workspace-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          flex-wrap: wrap;
-          gap: 1rem;
-        }
-        .workspace-title-box {
-          display: flex;
-          align-items: center;
-          gap: 1rem;
-        }
-        .workspace-icon {
-          width: 48px;
-          height: 48px;
-          border-radius: var(--radius-md);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          flex-shrink: 0;
-        }
-        .workspace-title {
-          font-size: 1.75rem;
-          font-weight: 700;
-        }
-        .workspace-subtitle {
-          font-size: 0.9rem;
-          color: var(--text-muted);
-        }
-        .workspace-content {
-          display: flex;
-          flex-direction: column;
-          gap: 1.25rem;
-        }
         .merge-summary-card {
           padding: 1.5rem;
           display: flex;

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Download, FilePlus2, FileText, Image as ImageIcon, Plus, RotateCcw } from 'lucide-react';
+import { Download, FileText, Image as ImageIcon, Plus, RotateCcw } from 'lucide-react';
 import { Dropzone } from '../common/Dropzone';
+import { WorkspaceHeader } from '../common/WorkspaceHeader';
 import { OrderedFileList, FileListItem } from '../common/OrderedFileList';
 import { ProgressBar } from '../common/ProgressBar';
 import { StatusAlert } from '../common/StatusAlert';
@@ -213,19 +214,11 @@ export const AddPagesWorkspace: React.FC = () => {
 
   return (
     <div className="workspace-root">
-      {/* Header */}
-      <div className="workspace-header">
-        <div className="workspace-title-box">
-          <div className="workspace-icon add-pages-icon">
-            <FilePlus2 size={24} />
-          </div>
-          <div>
-            <h1 className="workspace-title">Add Pages to PDF</h1>
-            <p className="workspace-subtitle">
-              Insert blank pages, imported PDF documents, or ordered images anywhere in your file.
-            </p>
-          </div>
-        </div>
+      <WorkspaceHeader
+        tool="add-pages"
+        title="Add Pages to PDF"
+        subtitle="Insert blank pages, imported PDF documents, or ordered images anywhere in your file."
+      >
         {source && (
           <button
             type="button"
@@ -237,7 +230,7 @@ export const AddPagesWorkspace: React.FC = () => {
             <span>Reset</span>
           </button>
         )}
-      </div>
+      </WorkspaceHeader>
 
       <div className="workspace-content">
         {!source ? (
@@ -249,7 +242,7 @@ export const AddPagesWorkspace: React.FC = () => {
             disabled={busy}
           />
         ) : (
-          <section className="advanced-panel glass-panel" aria-labelledby="add-pages-config">
+          <section className="advanced-panel panel" aria-labelledby="add-pages-config">
             {/* Document summary header */}
             <div className="advanced-doc-row">
               <div>
@@ -484,45 +477,6 @@ export const AddPagesWorkspace: React.FC = () => {
       />
 
       <style>{`
-        .workspace-root {
-          display: flex;
-          flex-direction: column;
-          gap: 2rem;
-        }
-        .workspace-header,
-        .workspace-title-box {
-          display: flex;
-          align-items: center;
-          gap: 1rem;
-        }
-        .workspace-header {
-          justify-content: space-between;
-          flex-wrap: wrap;
-        }
-        .workspace-icon {
-          width: 48px;
-          height: 48px;
-          border-radius: var(--radius-md);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        }
-        .add-pages-icon {
-          background: rgba(20, 184, 166, 0.15);
-          color: #2dd4bf;
-        }
-        .workspace-title {
-          font-size: 1.75rem;
-        }
-        .workspace-subtitle {
-          font-size: 0.9rem;
-          color: var(--text-muted);
-        }
-        .workspace-content {
-          display: flex;
-          flex-direction: column;
-          gap: 1.25rem;
-        }
         .advanced-panel {
           padding: 1.5rem;
           display: flex;
@@ -554,7 +508,7 @@ export const AddPagesWorkspace: React.FC = () => {
           display: flex;
           align-items: center;
           gap: 0.5rem;
-          background: rgba(15, 23, 42, 0.6);
+          background: var(--surface-sunken);
           padding: 0.35rem;
           border-radius: var(--radius-md);
           border: 1px solid var(--border-subtle);
@@ -570,22 +524,23 @@ export const AddPagesWorkspace: React.FC = () => {
           font-size: 0.9rem;
           font-weight: 600;
           color: var(--text-secondary);
+          border: 1px solid transparent;
           transition: all var(--transition-fast);
         }
         .addition-tab:hover {
           color: var(--text-primary);
         }
         .addition-tab.active {
-          color: #ffffff;
-          background: rgba(20, 184, 166, 0.25);
-          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+          color: var(--accent-emerald);
+          background: var(--accent-emerald-light);
+          border-color: var(--accent-emerald-border);
         }
         .mode-details-box {
           display: flex;
           flex-direction: column;
           gap: 1rem;
           padding: 1.25rem;
-          background: rgba(0, 0, 0, 0.2);
+          background: var(--surface-sunken);
           border: 1px solid var(--border-subtle);
           border-radius: var(--radius-md);
         }
@@ -604,9 +559,9 @@ export const AddPagesWorkspace: React.FC = () => {
         }
         .field-label select,
         .field-label input {
-          background: rgba(15, 23, 42, 0.8);
+          background: var(--surface-field);
           color: var(--text-primary);
-          border: 1px solid var(--border-medium);
+          border: 1px solid var(--border-strong);
           border-radius: var(--radius-md);
           padding: 0.75rem;
           font-size: 0.92rem;
@@ -614,7 +569,7 @@ export const AddPagesWorkspace: React.FC = () => {
         }
         .field-label select:focus,
         .field-label input:focus {
-          border-color: #2dd4bf;
+          border-color: var(--accent-emerald);
         }
         .imported-doc-card {
           display: flex;

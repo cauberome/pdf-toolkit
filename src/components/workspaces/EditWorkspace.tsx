@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { FileEdit, Download, RotateCcw } from 'lucide-react';
+import { Download, RotateCcw } from 'lucide-react';
 import { Dropzone } from '../common/Dropzone';
+import { WorkspaceHeader } from '../common/WorkspaceHeader';
 import { ThumbnailGrid, PageItem } from '../common/ThumbnailGrid';
 import { ProgressBar } from '../common/ProgressBar';
 import { StatusAlert } from '../common/StatusAlert';
@@ -164,20 +165,11 @@ export const EditWorkspace: React.FC = () => {
 
   return (
     <div className="workspace-root">
-      {/* Header */}
-      <div className="workspace-header">
-        <div className="workspace-title-box">
-          <div className="workspace-icon" style={{ background: 'rgba(6, 182, 212, 0.15)', color: '#22d3ee' }}>
-            <FileEdit size={24} />
-          </div>
-          <div>
-            <h1 className="workspace-title">Delete & Reorder Pages</h1>
-            <p className="workspace-subtitle">
-              Remove unwanted pages and rearrange the remaining pages visually.
-            </p>
-          </div>
-        </div>
-
+      <WorkspaceHeader
+        tool="edit"
+        title="Delete & Reorder Pages"
+        subtitle="Remove unwanted pages and rearrange the remaining pages visually."
+      >
         {source && (
           <button
             type="button"
@@ -189,7 +181,7 @@ export const EditWorkspace: React.FC = () => {
             <span>Reset</span>
           </button>
         )}
-      </div>
+      </WorkspaceHeader>
 
       {/* Main workspace */}
       <div className="workspace-content">
@@ -203,7 +195,7 @@ export const EditWorkspace: React.FC = () => {
             disabled={isLoadingDoc}
           />
         ) : (
-          <div className="edit-active-panel glass-panel">
+          <div className="edit-active-panel panel">
             <div className="edit-doc-bar">
               <div className="doc-info">
                 <span className="doc-name">{source.name}</span>
@@ -274,45 +266,6 @@ export const EditWorkspace: React.FC = () => {
       />
 
       <style>{`
-        .workspace-root {
-          display: flex;
-          flex-direction: column;
-          gap: 2rem;
-        }
-        .workspace-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          flex-wrap: wrap;
-          gap: 1rem;
-        }
-        .workspace-title-box {
-          display: flex;
-          align-items: center;
-          gap: 1rem;
-        }
-        .workspace-icon {
-          width: 48px;
-          height: 48px;
-          border-radius: var(--radius-md);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          flex-shrink: 0;
-        }
-        .workspace-title {
-          font-size: 1.75rem;
-          font-weight: 700;
-        }
-        .workspace-subtitle {
-          font-size: 0.9rem;
-          color: var(--text-muted);
-        }
-        .workspace-content {
-          display: flex;
-          flex-direction: column;
-          gap: 1.25rem;
-        }
         .edit-active-panel {
           padding: 1.5rem;
           display: flex;

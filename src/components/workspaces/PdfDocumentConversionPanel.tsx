@@ -270,7 +270,7 @@ export const PdfDocumentConversionPanel: React.FC = () => {
           disabled={busy}
         />
       ) : (
-        <section className="doc-panel glass-panel" aria-labelledby="doc-convert-settings">
+        <section className="doc-panel panel" aria-labelledby="doc-convert-settings">
           <div className="doc-row">
             <div className="doc-identity">
               <strong>{source.name}</strong>
@@ -498,13 +498,13 @@ export const PdfDocumentConversionPanel: React.FC = () => {
         .doc-identity span{font-size:.85rem;color:var(--text-muted)}
         .doc-section-title{font-size:1.05rem;font-weight:700}
         .segmented{display:flex;gap:.5rem;flex-wrap:wrap}
-        .segmented button{padding:.65rem 1rem;border:1px solid var(--border-medium);border-radius:var(--radius-md);color:var(--text-secondary)}
-        .segmented button.active{background:rgba(245,158,11,.25);border-color:var(--accent-amber, #f59e0b);color:#fff}
+        .segmented button{padding:.65rem 1rem;border:1px solid var(--border-medium);border-radius:var(--radius-md);color:var(--text-secondary);background:var(--bg-card)}
+        .segmented button.active{background:var(--accent-amber-light);border-color:var(--accent-amber-border);color:var(--accent-amber)}
         .doc-range{display:flex;align-items:flex-start;flex-wrap:wrap;gap:1rem}
         .field-label{display:flex;flex-direction:column;gap:.45rem;font-weight:600;font-size:.85rem}
-        .field-label input{background:rgba(15,23,42,.8);color:var(--text-primary);border:1px solid var(--border-medium);border-radius:var(--radius-md);padding:.6rem;width:8rem;font-size:.95rem}
+        .field-label input{background:var(--surface-field);color:var(--text-primary);border:1px solid var(--border-strong);border-radius:var(--radius-md);padding:.6rem;width:8rem;font-size:.95rem}
         .doc-range-hint{font-size:.8rem;color:var(--text-muted);align-self:flex-end;padding-bottom:.7rem}
-        .doc-range-error{font-size:.85rem;color:#fda4af;font-weight:600}
+        .doc-range-error{font-size:.85rem;color:var(--accent-rose);font-weight:600}
         .doc-action{align-self:flex-start}
         .doc-report{display:flex;flex-direction:column;gap:1rem;padding-top:1.25rem;border-top:1px solid var(--border-subtle)}
         .doc-report-table{border-collapse:collapse;font-size:.9rem;max-width:22rem;width:100%}

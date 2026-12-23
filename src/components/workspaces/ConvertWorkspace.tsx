@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Image as ImageIcon, Images, FileText, FileType2, Download, RotateCcw } from 'lucide-react';
 import { Dropzone } from '../common/Dropzone';
+import { WorkspaceHeader } from '../common/WorkspaceHeader';
 import { OrderedFileList, FileListItem } from '../common/OrderedFileList';
 import { ThumbnailGrid, PageItem } from '../common/ThumbnailGrid';
 import { ProgressBar } from '../common/ProgressBar';
@@ -259,21 +260,11 @@ export const ConvertWorkspace: React.FC = () => {
 
   return (
     <div className="workspace-root">
-      {/* Header */}
-      <div className="workspace-header">
-        <div className="workspace-title-box">
-          <div className="workspace-icon" style={{ background: 'rgba(245, 158, 11, 0.15)', color: '#fbbf24' }}>
-            <ImageIcon size={24} />
-          </div>
-          <div>
-            <h1 className="workspace-title">Convert Document & Images</h1>
-            <p className="workspace-subtitle">
-              Convert images into PDF or another image format, extract PDF pages as crisp
-              images, or turn a text-based PDF into an editable Word or Markdown document.
-            </p>
-          </div>
-        </div>
-
+      <WorkspaceHeader
+        tool="convert"
+        title="Convert Document & Images"
+        subtitle="Convert images into PDF or another image format, extract PDF pages as crisp images, or turn a text-based PDF into an editable Word or Markdown document."
+      >
         {hasContent && (
           <button
             type="button"
@@ -285,7 +276,7 @@ export const ConvertWorkspace: React.FC = () => {
             <span>Reset</span>
           </button>
         )}
-      </div>
+      </WorkspaceHeader>
 
       {/* Main Tabs Navigation */}
       <div className="convert-nav-tabs" role="tablist" aria-label="Convert Type">
@@ -365,7 +356,7 @@ export const ConvertWorkspace: React.FC = () => {
             />
 
             {imageFiles.length > 0 && (
-              <div className="glass-panel convert-card">
+              <div className="panel convert-card">
                 <OrderedFileList
                   files={imageListItems}
                   onReorder={handleImageReorder}
@@ -416,7 +407,7 @@ export const ConvertWorkspace: React.FC = () => {
                 disabled={isLoadingPdf}
               />
             ) : (
-              <div className="glass-panel convert-card">
+              <div className="panel convert-card">
                 {/* Control toolbar */}
                 <div className="pdf2img-controls">
                   <div className="doc-info">
@@ -525,52 +516,15 @@ export const ConvertWorkspace: React.FC = () => {
       />
 
       <style>{`
-        .workspace-root {
-          display: flex;
-          flex-direction: column;
-          gap: 2rem;
-        }
-        .workspace-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          flex-wrap: wrap;
-          gap: 1rem;
-        }
-        .workspace-title-box {
-          display: flex;
-          align-items: center;
-          gap: 1rem;
-        }
-        .workspace-icon {
-          width: 48px;
-          height: 48px;
-          border-radius: var(--radius-md);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          flex-shrink: 0;
-        }
-        .workspace-title {
-          font-size: 1.75rem;
-          font-weight: 700;
-        }
-        .workspace-subtitle {
-          font-size: 0.9rem;
-          color: var(--text-muted);
-        }
         .convert-nav-tabs {
           display: flex;
           align-items: center;
           gap: 0.5rem;
-          background: rgba(15, 23, 42, 0.6);
+          background: var(--surface-sunken);
           padding: 0.35rem;
           border-radius: var(--radius-md);
           border: 1px solid var(--border-subtle);
           width: fit-content;
-          /* Four tabs, one of them long, are wider than a phone. The row
-             wraps rather than pushing the whole page sideways; nothing is
-             hidden, so every tab stays reachable. */
           max-width: 100%;
           flex-wrap: wrap;
         }
@@ -583,20 +537,16 @@ export const ConvertWorkspace: React.FC = () => {
           font-size: 0.9rem;
           font-weight: 600;
           color: var(--text-secondary);
+          border: 1px solid transparent;
           transition: all var(--transition-fast);
         }
         .convert-tab:hover {
           color: var(--text-primary);
         }
         .convert-tab.active {
-          color: #ffffff;
-          background: rgba(245, 158, 11, 0.25);
-          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
-        }
-        .workspace-content {
-          display: flex;
-          flex-direction: column;
-          gap: 1.25rem;
+          color: var(--accent-amber);
+          background: var(--accent-amber-light);
+          border-color: var(--accent-amber-border);
         }
         .tab-pane {
           display: flex;
@@ -662,8 +612,8 @@ export const ConvertWorkspace: React.FC = () => {
           color: var(--text-muted);
         }
         .control-select {
-          background: rgba(0, 0, 0, 0.4);
-          border: 1px solid var(--border-medium);
+          background: var(--surface-field);
+          border: 1px solid var(--border-strong);
           border-radius: var(--radius-sm);
           padding: 0.45rem 0.75rem;
           color: var(--text-primary);

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Download, Minimize2, RotateCcw } from 'lucide-react';
+import { Download, RotateCcw } from 'lucide-react';
 import { Dropzone } from '../common/Dropzone';
+import { WorkspaceHeader } from '../common/WorkspaceHeader';
 import { ProgressBar } from '../common/ProgressBar';
 import { StatusAlert } from '../common/StatusAlert';
 import { CompressionPreset, PdfSource } from '../../engine/types';
@@ -110,16 +111,13 @@ export const CompressWorkspace: React.FC = () => {
 
   return (
     <div className="workspace-root">
-      <div className="workspace-header">
-        <div className="workspace-title-box">
-          <div className="workspace-icon compress-icon"><Minimize2 size={24} /></div>
-          <div>
-            <h1 className="workspace-title">Compress PDF</h1>
-            <p className="workspace-subtitle">Reduce file size automatically or aim for a preferred size.</p>
-          </div>
-        </div>
+      <WorkspaceHeader
+        tool="compress"
+        title="Compress PDF"
+        subtitle="Reduce file size automatically or aim for a preferred size."
+      >
         {source && <button className="btn btn-secondary" onClick={reset} disabled={busy}><RotateCcw size={16} />Reset</button>}
-      </div>
+      </WorkspaceHeader>
 
       <div className="workspace-content">
         <StatusAlert
@@ -137,7 +135,7 @@ export const CompressWorkspace: React.FC = () => {
             disabled={busy}
           />
         ) : (
-          <section className="advanced-panel glass-panel" aria-labelledby="compress-settings">
+          <section className="advanced-panel panel" aria-labelledby="compress-settings">
             <div className="advanced-doc-row">
               <div><strong>{source.name}</strong><span>{pageCount} pages • {formatFileSize(source.bytes.length)}</span></div>
             </div>
@@ -175,7 +173,7 @@ export const CompressWorkspace: React.FC = () => {
       </div>
 
       <style>{`
-        .workspace-root{display:flex;flex-direction:column;gap:2rem}.workspace-header,.workspace-title-box{display:flex;align-items:center;gap:1rem}.workspace-header{justify-content:space-between;flex-wrap:wrap}.workspace-icon{width:48px;height:48px;border-radius:var(--radius-md);display:flex;align-items:center;justify-content:center}.compress-icon{background:rgba(244,63,94,.15);color:#fb7185}.workspace-title{font-size:1.75rem}.workspace-subtitle{font-size:.9rem;color:var(--text-muted)}.workspace-content{display:flex;flex-direction:column;gap:1.25rem}.advanced-panel{padding:1.5rem;display:flex;flex-direction:column;gap:1.25rem}.advanced-doc-row{padding-bottom:1rem;border-bottom:1px solid var(--border-subtle)}.advanced-doc-row div{display:flex;flex-direction:column;gap:.2rem}.advanced-doc-row span{font-size:.85rem;color:var(--text-muted)}.section-title{font-size:1.05rem}.segmented{display:flex;gap:.5rem}.segmented button{padding:.65rem 1rem;border:1px solid var(--border-medium);border-radius:var(--radius-md);color:var(--text-secondary)}.segmented button.active{background:rgba(99,102,241,.2);border-color:var(--accent-primary);color:#fff}.field-label{display:flex;flex-direction:column;gap:.45rem;font-weight:600;max-width:420px}.field-label select,.field-label input{background:rgba(15,23,42,.8);color:var(--text-primary);border:1px solid var(--border-medium);border-radius:var(--radius-md);padding:.75rem}.field-label small{font-weight:400;color:var(--text-muted)}.action-button{align-self:flex-start}@media(max-width:640px){.action-button{width:100%}.segmented{flex-direction:column}}
+        .advanced-panel{padding:1.5rem;display:flex;flex-direction:column;gap:1.25rem}.advanced-doc-row{padding-bottom:1rem;border-bottom:1px solid var(--border-subtle)}.advanced-doc-row div{display:flex;flex-direction:column;gap:.2rem}.advanced-doc-row span{font-size:.85rem;color:var(--text-muted)}.section-title{font-size:1.05rem}.segmented{display:flex;gap:.5rem}.segmented button{padding:.65rem 1rem;border:1px solid var(--border-medium);border-radius:var(--radius-md);color:var(--text-secondary);background:var(--bg-card)}.segmented button.active{background:var(--accent-primary-light);border-color:var(--accent-primary-border);color:var(--accent-primary)}.field-label{display:flex;flex-direction:column;gap:.45rem;font-weight:600;max-width:420px}.field-label select,.field-label input{background:var(--surface-field);color:var(--text-primary);border:1px solid var(--border-strong);border-radius:var(--radius-md);padding:.75rem}.field-label small{font-weight:400;color:var(--text-muted)}.action-button{align-self:flex-start}@media(max-width:640px){.action-button{width:100%}.segmented{flex-direction:column}}
       `}</style>
     </div>
   );

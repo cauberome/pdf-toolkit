@@ -92,8 +92,7 @@ export const Modal: React.FC<ModalProps> = ({
         .modal-backdrop {
           position: fixed;
           inset: 0;
-          background: rgba(0, 0, 0, 0.75);
-          backdrop-filter: blur(6px);
+          background: var(--overlay);
           display: flex;
           align-items: center;
           justify-content: center;
@@ -104,7 +103,7 @@ export const Modal: React.FC<ModalProps> = ({
         .modal-content {
           width: 100%;
           max-width: 480px;
-          background: var(--bg-secondary);
+          background: var(--bg-card);
           border: 1px solid var(--border-medium);
           border-radius: var(--radius-lg);
           padding: 1.75rem;
@@ -144,7 +143,7 @@ export const Modal: React.FC<ModalProps> = ({
         }
         .modal-close-btn:hover {
           color: var(--text-primary);
-          background: rgba(255, 255, 255, 0.1);
+          background: var(--surface-sunken);
         }
         .modal-description {
           font-size: 0.92rem;

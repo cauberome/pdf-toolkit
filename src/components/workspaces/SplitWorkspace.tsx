@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Scissors, Download, RotateCcw, FileText, CheckCircle, AlertCircle, FolderArchive } from 'lucide-react';
+import { Download, RotateCcw, FileText, CheckCircle, AlertCircle, FolderArchive } from 'lucide-react';
 import { Dropzone } from '../common/Dropzone';
+import { WorkspaceHeader } from '../common/WorkspaceHeader';
 import { ProgressBar } from '../common/ProgressBar';
 import { StatusAlert } from '../common/StatusAlert';
 import { Modal } from '../common/Modal';
@@ -154,20 +155,11 @@ export const SplitWorkspace: React.FC = () => {
 
   return (
     <div className="workspace-root">
-      {/* Header */}
-      <div className="workspace-header">
-        <div className="workspace-title-box">
-          <div className="workspace-icon" style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#34d399' }}>
-            <Scissors size={24} />
-          </div>
-          <div>
-            <h1 className="workspace-title">Split PDF Document</h1>
-            <p className="workspace-subtitle">
-              Separate every page or specify custom ranges and groups.
-            </p>
-          </div>
-        </div>
-
+      <WorkspaceHeader
+        tool="split"
+        title="Split PDF Document"
+        subtitle="Separate every page or specify custom ranges and groups."
+      >
         {source && (
           <button
             type="button"
@@ -179,7 +171,7 @@ export const SplitWorkspace: React.FC = () => {
             <span>Reset</span>
           </button>
         )}
-      </div>
+      </WorkspaceHeader>
 
       {/* Main Workspace content */}
       <div className="workspace-content">
@@ -193,7 +185,7 @@ export const SplitWorkspace: React.FC = () => {
             disabled={isLoadingDoc}
           />
         ) : (
-          <div className="split-panel glass-panel">
+          <div className="split-panel panel">
             {/* Document Info Header */}
             <div className="split-doc-bar">
               <div className="doc-info">
@@ -354,45 +346,6 @@ export const SplitWorkspace: React.FC = () => {
       />
 
       <style>{`
-        .workspace-root {
-          display: flex;
-          flex-direction: column;
-          gap: 2rem;
-        }
-        .workspace-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          flex-wrap: wrap;
-          gap: 1rem;
-        }
-        .workspace-title-box {
-          display: flex;
-          align-items: center;
-          gap: 1rem;
-        }
-        .workspace-icon {
-          width: 48px;
-          height: 48px;
-          border-radius: var(--radius-md);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          flex-shrink: 0;
-        }
-        .workspace-title {
-          font-size: 1.75rem;
-          font-weight: 700;
-        }
-        .workspace-subtitle {
-          font-size: 0.9rem;
-          color: var(--text-muted);
-        }
-        .workspace-content {
-          display: flex;
-          flex-direction: column;
-          gap: 1.25rem;
-        }
         .split-panel {
           padding: 1.75rem;
           display: flex;
@@ -423,7 +376,7 @@ export const SplitWorkspace: React.FC = () => {
         }
         .split-mode-tabs {
           display: flex;
-          background: rgba(0, 0, 0, 0.3);
+          background: var(--surface-sunken);
           border: 1px solid var(--border-subtle);
           border-radius: var(--radius-md);
           padding: 0.25rem;
@@ -434,15 +387,16 @@ export const SplitWorkspace: React.FC = () => {
           font-weight: 600;
           color: var(--text-muted);
           border-radius: var(--radius-sm);
+          border: 1px solid transparent;
           transition: all var(--transition-fast);
         }
         .mode-tab:hover {
           color: var(--text-primary);
         }
         .mode-tab.active {
-          color: #ffffff;
-          background: rgba(16, 185, 129, 0.25);
-          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+          color: var(--accent-emerald);
+          background: var(--accent-emerald-light);
+          border-color: var(--accent-emerald-border);
         }
         .expression-editor-section {
           display: flex;
@@ -459,7 +413,7 @@ export const SplitWorkspace: React.FC = () => {
           padding: 0.75rem 1rem;
           font-size: 1rem;
           font-family: var(--font-mono);
-          background: rgba(0, 0, 0, 0.4);
+          background: var(--surface-field);
           border: 1px solid var(--border-strong);
           border-radius: var(--radius-md);
           color: var(--text-primary);
@@ -468,7 +422,6 @@ export const SplitWorkspace: React.FC = () => {
         }
         .expression-input:focus {
           border-color: var(--accent-emerald);
-          box-shadow: 0 0 12px rgba(16, 185, 129, 0.25);
         }
         .expression-input.input-error {
           border-color: var(--accent-rose);
@@ -480,7 +433,7 @@ export const SplitWorkspace: React.FC = () => {
           display: inline-flex;
           align-items: center;
           gap: 0.35rem;
-          color: #fda4af;
+          color: var(--accent-rose);
         }
         .feedback-valid {
           display: inline-flex;
@@ -490,7 +443,7 @@ export const SplitWorkspace: React.FC = () => {
         }
         .feedback-valid code {
           color: var(--accent-emerald);
-          background: rgba(16, 185, 129, 0.1);
+          background: var(--accent-emerald-light);
           padding: 0.1rem 0.3rem;
           border-radius: 3px;
         }
@@ -513,7 +466,7 @@ export const SplitWorkspace: React.FC = () => {
           padding: 0.25rem;
         }
         .output-card {
-          background: rgba(0, 0, 0, 0.25);
+          background: var(--surface-sunken);
           border: 1px solid var(--border-subtle);
           border-radius: var(--radius-md);
           padding: 0.75rem 1rem;

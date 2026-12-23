@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Camera, CheckCircle2, Download, ExternalLink, Info, RotateCcw } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, ExternalLink, Info, RotateCcw } from 'lucide-react';
 import { Dropzone } from '../common/Dropzone';
+import { WorkspaceHeader } from '../common/WorkspaceHeader';
 import { StatusAlert } from '../common/StatusAlert';
 import {
   CANADA_PASSPORT,
@@ -349,20 +350,11 @@ export const IdPhotoWorkspace: React.FC = () => {
 
   return (
     <div className="workspace-root">
-      {/* Header */}
-      <div className="workspace-header">
-        <div className="workspace-title-box">
-          <div className="workspace-icon" style={{ background: 'rgba(14, 165, 233, 0.15)', color: '#38bdf8' }}>
-            <Camera size={24} />
-          </div>
-          <div>
-            <h1 className="workspace-title">ID Photo</h1>
-            <p className="workspace-subtitle">
-              Crop a photo to passport or ID proportions and check its background locally in your browser.
-            </p>
-          </div>
-        </div>
-
+      <WorkspaceHeader
+        tool="id-photo"
+        title="ID Photo"
+        subtitle="Crop a photo to passport or ID proportions and check its background locally in your browser."
+      >
         {source && !isCanada && (
           <button
             type="button"
@@ -374,7 +366,7 @@ export const IdPhotoWorkspace: React.FC = () => {
             <span>Change photo</span>
           </button>
         )}
-      </div>
+      </WorkspaceHeader>
 
       {/* Standing no-guarantee notice */}
       <div className="id-photo-disclaimer" role="note">
@@ -383,7 +375,7 @@ export const IdPhotoWorkspace: React.FC = () => {
       </div>
 
       {/* Document selector bar */}
-      <div className="glass-panel id-photo-toolbar">
+      <div className="panel id-photo-toolbar">
         <div className="doc-selector-group">
           <label className="control-label" htmlFor="id-photo-document">
             Document
@@ -425,7 +417,7 @@ export const IdPhotoWorkspace: React.FC = () => {
 
       {/* Main layout */}
       {isCanada ? (
-        <div className="glass-panel id-photo-canada-card">
+        <div className="panel id-photo-canada-card">
           <h2 className="panel-heading">{CANADA_PASSPORT.label}</h2>
           <ul className="rules-notes-list">
             {CANADA_PASSPORT.notes.map((note) => (
@@ -436,7 +428,7 @@ export const IdPhotoWorkspace: React.FC = () => {
       ) : (
         <div className="id-photo-grid">
           {/* Left column: upload or interactive crop frame */}
-          <div className="glass-panel id-photo-stage">
+          <div className="panel id-photo-stage">
             {!source || !crop ? (
               <Dropzone
                 onFilesSelected={handleFilesSelected}
@@ -506,7 +498,7 @@ export const IdPhotoWorkspace: React.FC = () => {
           </div>
 
           {/* Right column: rules, custom size, background check, download */}
-          <div className="glass-panel id-photo-sidebar">
+          <div className="panel id-photo-sidebar">
             <div className="spec-row">
               <span className="spec-label">Size</span>
               <span className="spec-value">
@@ -679,53 +671,19 @@ export const IdPhotoWorkspace: React.FC = () => {
       )}
 
       <style>{`
-        .workspace-root {
-          display: flex;
-          flex-direction: column;
-          gap: 1.5rem;
-        }
-        .workspace-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          flex-wrap: wrap;
-          gap: 1rem;
-        }
-        .workspace-title-box {
-          display: flex;
-          align-items: center;
-          gap: 1rem;
-        }
-        .workspace-icon {
-          width: 48px;
-          height: 48px;
-          border-radius: var(--radius-md);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          flex-shrink: 0;
-        }
-        .workspace-title {
-          font-size: 1.75rem;
-          font-weight: 700;
-        }
-        .workspace-subtitle {
-          font-size: 0.9rem;
-          color: var(--text-muted);
-        }
         .id-photo-disclaimer {
           display: flex;
           align-items: center;
           gap: 0.6rem;
           padding: 0.75rem 1rem;
           border-radius: var(--radius-md);
-          background: rgba(14, 165, 233, 0.1);
-          border: 1px solid rgba(56, 189, 248, 0.3);
-          color: var(--text-secondary);
+          background: var(--accent-cyan-light);
+          border: 1px solid var(--accent-cyan-border);
+          color: var(--accent-cyan);
           font-size: 0.88rem;
         }
         .disclaimer-icon {
-          color: #38bdf8;
+          color: var(--accent-cyan);
           flex-shrink: 0;
         }
         .id-photo-toolbar {
@@ -748,8 +706,8 @@ export const IdPhotoWorkspace: React.FC = () => {
           color: var(--text-secondary);
         }
         .control-select {
-          background: rgba(0, 0, 0, 0.4);
-          border: 1px solid var(--border-medium);
+          background: var(--surface-field);
+          border: 1px solid var(--border-strong);
           border-radius: var(--radius-sm);
           padding: 0.5rem 0.85rem;
           color: var(--text-primary);
@@ -757,7 +715,7 @@ export const IdPhotoWorkspace: React.FC = () => {
           outline: none;
         }
         .control-select:focus {
-          border-color: var(--accent-cyan);
+          border-color: var(--accent-primary);
         }
         .rules-meta {
           display: flex;
@@ -868,8 +826,8 @@ export const IdPhotoWorkspace: React.FC = () => {
           flex: 1 1 110px;
         }
         .size-input {
-          background: rgba(0, 0, 0, 0.4);
-          border: 1px solid var(--border-medium);
+          background: var(--surface-field);
+          border: 1px solid var(--border-strong);
           border-radius: var(--radius-sm);
           padding: 0.45rem 0.65rem;
           color: var(--text-primary);
@@ -878,7 +836,7 @@ export const IdPhotoWorkspace: React.FC = () => {
         }
         .size-error {
           font-size: 0.82rem;
-          color: #fca5a5;
+          color: var(--accent-rose);
         }
         .bg-check-section,
         .notes-section {
@@ -891,7 +849,7 @@ export const IdPhotoWorkspace: React.FC = () => {
           align-items: center;
           gap: 0.45rem;
           font-size: 0.88rem;
-          color: #6ee7b7;
+          color: var(--accent-emerald);
         }
         .bg-issues-list,
         .export-warnings-list {
@@ -908,7 +866,7 @@ export const IdPhotoWorkspace: React.FC = () => {
           align-items: flex-start;
           gap: 0.45rem;
           font-size: 0.86rem;
-          color: #fde68a;
+          color: var(--accent-amber);
         }
         .bg-issue-icon {
           flex-shrink: 0;
@@ -930,8 +888,8 @@ export const IdPhotoWorkspace: React.FC = () => {
         .export-summary {
           padding: 0.85rem 1rem;
           border-radius: var(--radius-sm);
-          background: rgba(16, 185, 129, 0.1);
-          border: 1px solid rgba(16, 185, 129, 0.3);
+          background: var(--accent-emerald-light);
+          border: 1px solid var(--accent-emerald-border);
           display: flex;
           flex-direction: column;
           gap: 0.5rem;

@@ -57,7 +57,7 @@ export const ImageConversionPanel: React.FC<ImageConversionPanelProps> = ({ stat
       />
 
       {images.length > 0 && (
-        <div className="glass-panel convert-card">
+        <div className="panel convert-card">
           <OrderedFileList
             files={items}
             onReorder={handleReorder}
