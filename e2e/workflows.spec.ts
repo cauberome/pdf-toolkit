@@ -747,6 +747,116 @@ test.describe('ID Photo', () => {
     expect(duringPaint[2]).toBeGreaterThan(240);
     expect(duringPaint).not.toEqual(beforePaint);
   });
+
+  test('formal outfit on a phone screen: pick, drag, resize, tilt, download with no sideways scroll', async ({
+    page,
+    baseURL,
+  }) => {
+    const origin = new URL(baseURL!).origin;
+    const external: string[] = [];
+    page.on('request', (request) => {
+      const url = request.url();
+      if (!/^(blob|data):/.test(url) && new URL(url).origin !== origin) external.push(url);
+    });
+
+    await page.route('**/src/engine/outfits.ts*', (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: `export const OUTFITS = [{
+          id: 'test-suit',
+          label: 'Dark suit, wide',
+          file: 'test-outfit.png',
+          width: 200,
+          height: 240,
+          collarLeft: { x: 75, y: 30 },
+          collarRight: { x: 125, y: 30 }
+        }];`,
+      }),
+    );
+
+    const outfitPng = Buffer.from(createPngBytes(200, 240));
+    await page.route('**/test-outfit.png', (route) =>
+      route.fulfill({ contentType: 'image/png', body: outfitPng }),
+    );
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('#/id-photo');
+    await page.getByLabel('Document').selectOption('general');
+
+    const portraitBase64 = await page.evaluate(async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 700;
+      canvas.height = 900;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#3a7a4a';
+      ctx.fillRect(0, 0, 700, 900);
+      const oval = (x: number, y: number, w: number, h: number, colour: string) => {
+        ctx.fillStyle = colour;
+        ctx.beginPath();
+        ctx.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      oval(350, 918, 220, 260, '#234577');
+      oval(350, 618, 102, 153, '#d89467');
+      oval(350, 330, 219, 273, '#382621');
+      oval(350, 390, 198, 255, '#efb589');
+      oval(278, 360, 20, 14, '#262320');
+      oval(422, 360, 20, 14, '#262320');
+      oval(350, 522, 54, 12, '#a45a52');
+      const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), 'image/png'));
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
+      return btoa(bin);
+    });
+
+    await chooseFiles(page, [pngFile('cv.png', Buffer.from(portraitBase64, 'base64'))]);
+    const outfitGroup = page.getByRole('radiogroup', { name: 'Outfit' });
+    await expect(outfitGroup).toBeVisible();
+
+    // Pick outfit (applies White background + outfit).
+    const thumbBox = await outfitGroup.locator('img').first().boundingBox();
+    expect(thumbBox).not.toBeNull();
+    expect(thumbBox!.height).toBeGreaterThanOrEqual(72);
+
+    await outfitGroup.getByRole('radio', { name: 'Dark suit, wide' }).click();
+    await expect(page.getByRole('button', { name: 'Fit again' })).toBeVisible({ timeout: 30_000 });
+
+    // Sliders sit directly under the photo frame so changes are visible on a phone.
+    const frameBoxBefore = await page.locator('.id-photo-frame').boundingBox();
+    const sizeSliderBox = await page.getByLabel(/Outfit size/i).boundingBox();
+    expect(frameBoxBefore).not.toBeNull();
+    expect(sizeSliderBox).not.toBeNull();
+    expect(sizeSliderBox!.y - (frameBoxBefore!.y + frameBoxBefore!.height)).toBeLessThan(350);
+
+    // Resize and tilt via sliders.
+    await page.getByLabel(/Outfit size/i).fill('120');
+    await page.getByLabel(/Tilt/i).fill('6');
+
+    // Switch to Move outfit mode and drag on the frame.
+    await page.getByRole('button', { name: 'Move outfit' }).click();
+    const frame = page.locator('.id-photo-frame');
+    await frame.scrollIntoViewIfNeeded();
+    const box = await frame.boundingBox();
+    expect(box).not.toBeNull();
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height * 0.7);
+    await page.mouse.down();
+    await page.mouse.move(box!.x + box!.width / 2 + 12, box!.y + box!.height * 0.7 - 8);
+    await page.mouse.up();
+
+    // Check no sideways scroll on 390 px phone viewport.
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+
+    // Download JPG and verify valid output & zero external requests.
+    const download = await downloadFrom(page, /Download JPG/i);
+    expect(download.suggestedFilename()).toBe('cv-id-photo.jpg');
+    const bytes = await readDownload(download);
+    expect(bytes.toString('hex', 0, 3)).toBe('ffd8ff');
+    expect(external).toEqual([]);
+  });
 });
 
 test.describe('The Desk home page', () => {

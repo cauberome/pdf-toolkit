@@ -21,6 +21,8 @@ export type ProcessingErrorCode =
   | 'DETECTOR_UNAVAILABLE'
   | 'NO_PERSON_FOUND'
   | 'BACKGROUND_EDIT_BANNED'
+  | 'OUTFIT_NOT_ALLOWED'
+  | 'OUTFIT_UNAVAILABLE'
   | 'PAGE_OUT_OF_RANGE'
   | 'INVALID_SELECTION'
   | 'NO_EXTRACTABLE_TEXT'
@@ -101,6 +103,8 @@ export function toProcessingError(
 }
 
 const MESSAGES: Record<ProcessingErrorCode, (subject: string) => string> = {
+  OUTFIT_NOT_ALLOWED: () => 'Outfits can only be added to a General photo.',
+  OUTFIT_UNAVAILABLE: () => 'That outfit could not be loaded. Check your connection, then try again.',
   BACKGROUND_EDIT_BANNED: (s) =>
     `This document does not accept edited photos, so the background of ${s} was not changed.`,
   DETECTOR_UNAVAILABLE: (s) =>

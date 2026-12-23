@@ -1,13 +1,32 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { IdPhotoWorkspace } from '../components/workspaces/IdPhotoWorkspace';
 import { ID_PHOTO_PRESETS, CANADA_PASSPORT } from '../engine/idPhotoPresets';
 import { checkBackground, loadIdPhoto, renderIdPhoto } from '../engine/idPhoto';
 import { findPerson, type PersonMask } from '../engine/personClient';
 import { paintMask, replaceBackground } from '../engine/personMask';
+import { drawWithOutfit, loadOutfit } from '../engine/outfitLayer';
+import type { Outfit } from '../engine/outfits';
 import { ProcessingError } from '../engine/errors';
 import { downloadFile } from '../engine/download';
 import { asFile, createPngBytes } from './fixtures';
+
+const hoistedOutfits = vi.hoisted(() => ({ items: [] as Outfit[] }));
+
+vi.mock('../engine/outfits', () => ({
+  get OUTFITS() {
+    return hoistedOutfits.items;
+  },
+}));
+
+vi.mock('../engine/outfitLayer', async (original) => {
+  const actual = await original<typeof import('../engine/outfitLayer')>();
+  return {
+    ...actual,
+    loadOutfit: vi.fn(),
+    drawWithOutfit: vi.fn(),
+  };
+});
 
 vi.mock('../engine/idPhoto', async (original) => {
   const actual = await original<typeof import('../engine/idPhoto')>();
@@ -64,15 +83,19 @@ const NO_GUARANTEE =
 
 describe('IdPhotoWorkspace', () => {
   beforeEach(() => {
+    hoistedOutfits.items = [];
     vi.mocked(loadIdPhoto).mockReset();
     vi.mocked(checkBackground).mockReset();
     vi.mocked(renderIdPhoto).mockReset();
     vi.mocked(findPerson).mockReset();
     vi.mocked(paintMask).mockClear();
     vi.mocked(replaceBackground).mockClear();
+    vi.mocked(loadOutfit).mockReset();
+    vi.mocked(drawWithOutfit).mockClear();
     vi.mocked(downloadFile).mockReset();
 
     vi.mocked(loadIdPhoto).mockResolvedValue(fakeCanvas(1200, 1600));
+    vi.mocked(loadOutfit).mockResolvedValue(fakeCanvas(200, 240));
     vi.mocked(checkBackground).mockReturnValue([]);
     vi.mocked(findPerson).mockImplementation(async (_source, crop) => ({
       width: 20,
@@ -577,6 +600,456 @@ describe('IdPhotoWorkspace', () => {
       fireEvent.click(screen.getByRole('button', { name: 'White' }));
       fireEvent.change(screen.getByLabelText(/Zoom/i), { target: { value: '2' } });
       expect(screen.getByText(/needs to be applied again/i)).toBeInTheDocument();
+    });
+  });
+
+  describe('formal outfits', () => {
+    const OUTFIT_A: Outfit = {
+      id: 'dark-suit-wide',
+      label: 'Dark suit, wide',
+      file: 'outfits/dark-suit-wide.webp',
+      width: 1600,
+      height: 1920,
+      collarLeft: { x: 640, y: 220 },
+      collarRight: { x: 960, y: 220 },
+    };
+    const OUTFIT_B: Outfit = {
+      id: 'white-shirt-narrow',
+      label: 'White shirt, narrow',
+      file: 'outfits/white-shirt-narrow.webp',
+      width: 1600,
+      height: 1920,
+      collarLeft: { x: 660, y: 230 },
+      collarRight: { x: 940, y: 230 },
+    };
+
+    afterEach(() => {
+      hoistedOutfits.items = [];
+    });
+
+    it('shows nothing about outfits when OUTFITS is empty', async () => {
+      hoistedOutfits.items = [];
+      const { container } = render(<IdPhotoWorkspace />);
+      fireEvent.change(screen.getByLabelText('Document'), { target: { value: 'general' } });
+      chooseFile(container, samplePhoto());
+      await screen.findByRole('button', { name: /Download JPG/i });
+
+      expect(screen.queryByRole('radiogroup', { name: 'Outfit' })).toBeNull();
+      expect(screen.queryByText(/Leave room for your shoulders/i)).toBeNull();
+      expect(screen.queryByText(/For CVs, school and work cards/i)).toBeNull();
+    });
+
+    it('shows the outfit section for General only, with both spec notes word for word', async () => {
+      hoistedOutfits.items = [OUTFIT_A, OUTFIT_B];
+      const { container } = render(<IdPhotoWorkspace />);
+      chooseFile(container, samplePhoto());
+      await screen.findByRole('button', { name: /Download JPG/i });
+
+      for (const id of ['taiwan-passport', 'vietnam-passport', 'europe-35x45', 'canada-passport']) {
+        fireEvent.change(screen.getByLabelText('Document'), { target: { value: id } });
+        expect(screen.queryByRole('radiogroup', { name: 'Outfit' })).toBeNull();
+        expect(screen.queryByText('Leave room for your shoulders.')).toBeNull();
+      }
+
+      fireEvent.change(screen.getByLabelText('Document'), { target: { value: 'general' } });
+      const group = screen.getByRole('radiogroup', { name: 'Outfit' });
+      const radios = within(group).getAllByRole('radio');
+      expect(radios[0]).toHaveTextContent('No outfit');
+      expect(radios[1]).toHaveTextContent('Dark suit, wide');
+      expect(radios[2]).toHaveTextContent('White shirt, narrow');
+      expect(screen.getByText('Leave room for your shoulders.')).toBeInTheDocument();
+      expect(
+        screen.getByText('For CVs, school and work cards. Do not use this for a passport or official ID.'),
+      ).toBeInTheDocument();
+    });
+
+    it('applies White first when picking an outfit with no background colour, running findPerson once', async () => {
+      hoistedOutfits.items = [OUTFIT_A, OUTFIT_B];
+      const fakeCtx = {
+        clearRect: vi.fn(),
+        drawImage: vi.fn(),
+        getImageData: vi.fn(() => ({ width: 200, height: 260, data: new Uint8ClampedArray(200 * 260 * 4) })),
+        putImageData: vi.fn(),
+      } as unknown as CanvasRenderingContext2D;
+      const ctxSpy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fakeCtx);
+      try {
+        const { container } = render(<IdPhotoWorkspace />);
+        fireEvent.change(screen.getByLabelText('Document'), { target: { value: 'general' } });
+        chooseFile(container, samplePhoto());
+        const downloadBtn = await screen.findByRole('button', { name: /Download JPG/i });
+
+        fireEvent.click(screen.getByRole('radio', { name: 'Dark suit, wide' }));
+        await waitFor(() => expect(loadOutfit).toHaveBeenCalledWith(OUTFIT_A));
+        await waitFor(() => expect(findPerson).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(downloadBtn).toBeEnabled());
+
+        expect(drawWithOutfit).toHaveBeenCalled();
+
+        fireEvent.click(downloadBtn);
+        await waitFor(() => expect(renderIdPhoto).toHaveBeenCalledTimes(1));
+        const req = vi.mocked(renderIdPhoto).mock.calls[0][0];
+        expect(req.background?.colour).toBe('#ffffff');
+        expect(req.outfit?.outfit.id).toBe('dark-suit-wide');
+        expect(findPerson).toHaveBeenCalledTimes(1);
+      } finally {
+        ctxSpy.mockRestore();
+      }
+    });
+
+    it.each(['taiwan-passport', 'vietnam-passport', 'europe-35x45'] as const)(
+      'removes the outfit, shows the notice, and omits outfit on export when switching to %s',
+      async (targetDoc) => {
+        hoistedOutfits.items = [OUTFIT_A, OUTFIT_B];
+        const { container } = render(<IdPhotoWorkspace />);
+        fireEvent.change(screen.getByLabelText('Document'), { target: { value: 'general' } });
+        chooseFile(container, samplePhoto());
+        const downloadBtn = await screen.findByRole('button', { name: /Download JPG/i });
+
+        fireEvent.click(screen.getByRole('radio', { name: 'Dark suit, wide' }));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Fit again' })).toBeInTheDocument());
+        await waitFor(() => expect(downloadBtn).toBeEnabled());
+
+        fireEvent.change(screen.getByLabelText('Document'), { target: { value: targetDoc } });
+        expect(
+          screen.getByText('Outfits are only for General photos, so yours was removed.'),
+        ).toBeInTheDocument();
+
+        fireEvent.click(downloadBtn);
+        await waitFor(() => expect(renderIdPhoto).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(renderIdPhoto).mock.calls[0][0].outfit).toBeUndefined();
+      },
+    );
+
+    it('hides the outfit when the photo moves and brings the same outfit back fitted again when colour is re-applied', async () => {
+      hoistedOutfits.items = [OUTFIT_A, OUTFIT_B];
+      const { container } = render(<IdPhotoWorkspace />);
+      fireEvent.change(screen.getByLabelText('Document'), { target: { value: 'general' } });
+      chooseFile(container, samplePhoto());
+      const downloadBtn = await screen.findByRole('button', { name: /Download JPG/i });
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Dark suit, wide' }));
+      await waitFor(() => expect(downloadBtn).toBeEnabled());
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Fit again' })).toBeInTheDocument());
+
+      // Move/zoom the photo: outfit is hidden with the apply-again notice.
+      fireEvent.change(screen.getByLabelText(/Zoom/i), { target: { value: '2' } });
+      expect(screen.getByText(/needs to be applied again/i)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Fit again' })).toBeNull();
+
+      // Re-apply a colour: same outfit comes back fitted to the new crop.
+      fireEvent.click(screen.getByRole('button', { name: 'Light grey' }));
+      await waitFor(() => expect(findPerson).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Fit again' })).toBeInTheDocument());
+
+      fireEvent.click(downloadBtn);
+      await waitFor(() => expect(renderIdPhoto).toHaveBeenCalledTimes(1));
+      const req = vi.mocked(renderIdPhoto).mock.calls[0][0];
+      expect(req.background?.colour).toBe('#e6e6e6');
+      expect(req.outfit?.outfit.id).toBe('dark-suit-wide');
+      expect(req.outfit?.visible.crop).toEqual(req.crop);
+    });
+
+    it('shows OUTFIT_UNAVAILABLE on load failure and keeps the previous outfit', async () => {
+      hoistedOutfits.items = [OUTFIT_A, OUTFIT_B];
+      const { container } = render(<IdPhotoWorkspace />);
+      fireEvent.change(screen.getByLabelText('Document'), { target: { value: 'general' } });
+      chooseFile(container, samplePhoto());
+      const downloadBtn = await screen.findByRole('button', { name: /Download JPG/i });
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Dark suit, wide' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Fit again' })).toBeInTheDocument());
+
+      vi.mocked(loadOutfit).mockRejectedValueOnce(new ProcessingError('OUTFIT_UNAVAILABLE', 'boom'));
+      fireEvent.click(screen.getByRole('radio', { name: 'White shirt, narrow' }));
+
+      expect(
+        await screen.findByText('That outfit could not be loaded. Check your connection, then try again.'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: 'Dark suit, wide' })).toHaveAttribute('aria-checked', 'true');
+
+      fireEvent.click(downloadBtn);
+      await waitFor(() => expect(renderIdPhoto).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(renderIdPhoto).mock.calls[0][0].outfit?.outfit.id).toBe('dark-suit-wide');
+    });
+
+    it('ends on the second outfit when picked while the first is still loading', async () => {
+      hoistedOutfits.items = [OUTFIT_A, OUTFIT_B];
+      let resolveFirst!: (canvas: HTMLCanvasElement) => void;
+      let resolveSecond!: (canvas: HTMLCanvasElement) => void;
+      vi.mocked(loadOutfit)
+        .mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }))
+        .mockImplementationOnce(() => new Promise((r) => { resolveSecond = r; }));
+
+      const { container } = render(<IdPhotoWorkspace />);
+      fireEvent.change(screen.getByLabelText('Document'), { target: { value: 'general' } });
+      chooseFile(container, samplePhoto());
+      const downloadBtn = await screen.findByRole('button', { name: /Download JPG/i });
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Dark suit, wide' }));
+      fireEvent.click(screen.getByRole('radio', { name: 'White shirt, narrow' }));
+
+      resolveSecond(fakeCanvas(200, 240));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Fit again' })).toBeInTheDocument());
+      resolveFirst(fakeCanvas(200, 240));
+      await Promise.resolve();
+
+      expect(screen.getByRole('radio', { name: 'White shirt, narrow' })).toHaveAttribute('aria-checked', 'true');
+      fireEvent.click(downloadBtn);
+      await waitFor(() => expect(renderIdPhoto).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(renderIdPhoto).mock.calls[0][0].outfit?.outfit.id).toBe('white-shirt-narrow');
+    });
+
+    it('undoes an outfit brush stroke before an earlier background brush stroke', async () => {
+      hoistedOutfits.items = [OUTFIT_A, OUTFIT_B];
+      const { container } = render(<IdPhotoWorkspace />);
+      fireEvent.change(screen.getByLabelText('Document'), { target: { value: 'general' } });
+      chooseFile(container, samplePhoto());
+      const downloadBtn = await screen.findByRole('button', { name: /Download JPG/i });
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Dark suit, wide' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Show photo' })).toBeInTheDocument());
+
+      const frame = screen.getByRole('application');
+      vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: 200,
+        bottom: 260,
+        width: 200,
+        height: 260,
+        toJSON: () => ({}),
+      });
+
+      // 1. Background stroke (Remove)
+      fireEvent.click(screen.getByRole('button', { name: /^Remove$/i }));
+      fireEvent(frame, new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 60, clientY: 60 }));
+      fireEvent(frame, new MouseEvent('pointerup', { bubbles: true, button: 0, clientX: 60, clientY: 60 }));
+
+      // 2. Outfit stroke (Show photo)
+      fireEvent.click(screen.getByRole('button', { name: 'Show photo' }));
+      fireEvent(frame, new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 100, clientY: 160 }));
+      fireEvent(frame, new MouseEvent('pointerup', { bubbles: true, button: 0, clientX: 100, clientY: 160 }));
+
+      // Verify both masks were painted before Undo.
+      fireEvent.click(downloadBtn);
+      await waitFor(() => expect(renderIdPhoto).toHaveBeenCalledTimes(1));
+      const beforeUndo = vi.mocked(renderIdPhoto).mock.calls[0][0];
+      expect(Math.min(...beforeUndo.background!.mask.alpha)).toBe(0);
+      expect(Math.min(...beforeUndo.outfit!.visible.alpha)).toBe(0);
+
+      // First Undo reverts the outfit stroke ONLY (background stroke stays).
+      fireEvent.click(screen.getByRole('button', { name: /Undo/i }));
+      fireEvent.click(downloadBtn);
+      await waitFor(() => expect(renderIdPhoto).toHaveBeenCalledTimes(2));
+      const afterFirstUndo = vi.mocked(renderIdPhoto).mock.calls[1][0];
+      expect(Math.min(...afterFirstUndo.outfit!.visible.alpha)).toBe(255);
+      expect(Math.min(...afterFirstUndo.background!.mask.alpha)).toBe(0);
+
+      // Second Undo reverts the background stroke.
+      fireEvent.click(screen.getByRole('button', { name: /Undo/i }));
+      fireEvent.click(downloadBtn);
+      await waitFor(() => expect(renderIdPhoto).toHaveBeenCalledTimes(3));
+      const afterSecondUndo = vi.mocked(renderIdPhoto).mock.calls[2][0];
+      expect(Math.min(...afterSecondUndo.background!.mask.alpha)).toBe(200);
+    });
+
+    it('removes the outfit and shows a notice when choosing Original background', async () => {
+      hoistedOutfits.items = [OUTFIT_A, OUTFIT_B];
+      const { container } = render(<IdPhotoWorkspace />);
+      fireEvent.change(screen.getByLabelText('Document'), { target: { value: 'general' } });
+      chooseFile(container, samplePhoto());
+      const downloadBtn = await screen.findByRole('button', { name: /Download JPG/i });
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Dark suit, wide' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Fit again' })).toBeInTheDocument());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Original' }));
+      expect(
+        screen.getByText('An outfit needs a plain background, so yours was removed.'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: 'No outfit' })).toHaveAttribute('aria-checked', 'true');
+      expect(screen.getByRole('radio', { name: 'Dark suit, wide' })).toHaveAttribute('aria-checked', 'false');
+
+      fireEvent.click(downloadBtn);
+      await waitFor(() => expect(renderIdPhoto).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(renderIdPhoto).mock.calls[0][0].outfit).toBeUndefined();
+    });
+
+    it('does nothing when clicking the outfit that is already on the photo', async () => {
+      hoistedOutfits.items = [OUTFIT_A, OUTFIT_B];
+      const { container } = render(<IdPhotoWorkspace />);
+      fireEvent.change(screen.getByLabelText('Document'), { target: { value: 'general' } });
+      chooseFile(container, samplePhoto());
+      const downloadBtn = await screen.findByRole('button', { name: /Download JPG/i });
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Dark suit, wide' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Show photo' })).toBeInTheDocument());
+
+      // Adjust tilt and paint a Show photo stroke.
+      fireEvent.change(screen.getByLabelText(/Tilt/i), { target: { value: '8' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Show photo' }));
+      const frame = screen.getByRole('application');
+      vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: 200,
+        bottom: 260,
+        width: 200,
+        height: 260,
+        toJSON: () => ({}),
+      });
+      fireEvent(frame, new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 100, clientY: 160 }));
+      fireEvent(frame, new MouseEvent('pointerup', { bubbles: true, button: 0, clientX: 100, clientY: 160 }));
+
+      // Click the already-active outfit again.
+      fireEvent.click(screen.getByRole('radio', { name: 'Dark suit, wide' }));
+
+      fireEvent.click(downloadBtn);
+      await waitFor(() => expect(renderIdPhoto).toHaveBeenCalledTimes(1));
+      const req = vi.mocked(renderIdPhoto).mock.calls[0][0];
+      expect(req.outfit?.placement.degrees).toBe(8);
+      expect(Math.min(...req.outfit!.visible.alpha)).toBe(0);
+      expect(screen.getByRole('button', { name: /Undo/i })).toBeEnabled();
+    });
+
+    it('remembers a newly picked outfit if the photo moves before it finishes loading', async () => {
+      hoistedOutfits.items = [OUTFIT_A, OUTFIT_B];
+      let resolveSecondOutfit!: (canvas: HTMLCanvasElement) => void;
+      const { container } = render(<IdPhotoWorkspace />);
+      fireEvent.change(screen.getByLabelText('Document'), { target: { value: 'general' } });
+      chooseFile(container, samplePhoto());
+      const downloadBtn = await screen.findByRole('button', { name: /Download JPG/i });
+
+      // Apply first outfit.
+      fireEvent.click(screen.getByRole('radio', { name: 'Dark suit, wide' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Fit again' })).toBeInTheDocument());
+
+      // Start loading second outfit, then move/zoom the photo before it loads.
+      vi.mocked(loadOutfit).mockImplementationOnce(
+        () => new Promise<HTMLCanvasElement>((r) => { resolveSecondOutfit = r; }),
+      );
+      fireEvent.click(screen.getByRole('radio', { name: 'White shirt, narrow' }));
+      fireEvent.change(screen.getByLabelText(/Zoom/i), { target: { value: '2' } });
+      resolveSecondOutfit(fakeCanvas(200, 240));
+      await Promise.resolve();
+
+      // Choose a colour again: the second outfit (not the first) must be fitted.
+      fireEvent.click(screen.getByRole('button', { name: 'White' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Fit again' })).toBeInTheDocument());
+      expect(screen.getByRole('radio', { name: 'White shirt, narrow' })).toHaveAttribute('aria-checked', 'true');
+
+      fireEvent.click(downloadBtn);
+      await waitFor(() => expect(renderIdPhoto).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(renderIdPhoto).mock.calls[0][0].outfit?.outfit.id).toBe('white-shirt-narrow');
+    });
+
+    it('ignores a stale detection failure in handleSelectOutfit after the photo has moved', async () => {
+      hoistedOutfits.items = [OUTFIT_A, OUTFIT_B];
+      let rejectDetect!: (err: unknown) => void;
+      vi.mocked(findPerson).mockImplementationOnce(
+        () => new Promise<PersonMask>((_resolve, reject) => { rejectDetect = reject; }),
+      );
+
+      const { container } = render(<IdPhotoWorkspace />);
+      fireEvent.change(screen.getByLabelText('Document'), { target: { value: 'general' } });
+      chooseFile(container, samplePhoto());
+      await screen.findByRole('button', { name: /Download JPG/i });
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Dark suit, wide' }));
+      fireEvent.change(screen.getByLabelText(/Zoom/i), { target: { value: '2' } });
+
+      rejectDetect(new ProcessingError('NO_PERSON_FOUND', 'stale', { fileName: 'portrait.jpg' }));
+      await new Promise((r) => setTimeout(r, 20));
+
+      expect(screen.queryByText(/No person was found/i)).toBeNull();
+    });
+
+    it('cancels an in-flight second outfit when clicking the active outfit again', async () => {
+      hoistedOutfits.items = [OUTFIT_A, OUTFIT_B];
+      let resolveSecond!: (canvas: HTMLCanvasElement) => void;
+      const { container } = render(<IdPhotoWorkspace />);
+      fireEvent.change(screen.getByLabelText('Document'), { target: { value: 'general' } });
+      chooseFile(container, samplePhoto());
+      const downloadBtn = await screen.findByRole('button', { name: /Download JPG/i });
+
+      // Apply A and tilt it.
+      fireEvent.click(screen.getByRole('radio', { name: 'Dark suit, wide' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Fit again' })).toBeInTheDocument());
+      fireEvent.change(screen.getByLabelText(/Tilt/i), { target: { value: '7' } });
+
+      // Start loading B, then click A again before B resolves.
+      vi.mocked(loadOutfit).mockImplementationOnce(
+        () => new Promise<HTMLCanvasElement>((r) => { resolveSecond = r; }),
+      );
+      fireEvent.click(screen.getByRole('radio', { name: 'White shirt, narrow' }));
+      expect(screen.getByText('Loading outfit...')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Dark suit, wide' }));
+      expect(screen.queryByText('Loading outfit...')).toBeNull();
+
+      // Even after B resolves, A stays active with its tilt preserved.
+      resolveSecond(fakeCanvas(200, 240));
+      await Promise.resolve();
+      expect(screen.getByRole('radio', { name: 'Dark suit, wide' })).toHaveAttribute('aria-checked', 'true');
+
+      fireEvent.click(downloadBtn);
+      await waitFor(() => expect(renderIdPhoto).toHaveBeenCalledTimes(1));
+      const req = vi.mocked(renderIdPhoto).mock.calls[0][0];
+      expect(req.outfit?.outfit.id).toBe('dark-suit-wide');
+      expect(req.outfit?.placement.degrees).toBe(7);
+    });
+
+    it('shows the plain-background notice and load failure inside the Outfit section, directly under its heading', async () => {
+      hoistedOutfits.items = [OUTFIT_A, OUTFIT_B];
+      const { container } = render(<IdPhotoWorkspace />);
+      fireEvent.change(screen.getByLabelText('Document'), { target: { value: 'general' } });
+      chooseFile(container, samplePhoto());
+      await screen.findByRole('button', { name: /Download JPG/i });
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Dark suit, wide' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Fit again' })).toBeInTheDocument());
+
+      const outfitSection = screen.getByRole('radiogroup', { name: 'Outfit' }).parentElement!;
+
+      // Choosing Original places the notice inside the Outfit section.
+      fireEvent.click(screen.getByRole('button', { name: 'Original' }));
+      expect(
+        within(outfitSection).getByText('An outfit needs a plain background, so yours was removed.'),
+      ).toBeInTheDocument();
+
+      // A failed outfit load places its message inside the Outfit section.
+      vi.mocked(loadOutfit).mockRejectedValueOnce(new ProcessingError('OUTFIT_UNAVAILABLE', 'offline'));
+      fireEvent.click(screen.getByRole('radio', { name: 'White shirt, narrow' }));
+      expect(
+        await within(outfitSection).findByText(
+          'That outfit could not be loaded. Check your connection, then try again.',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('clears the plain-background notice when a background colour is chosen again', async () => {
+      hoistedOutfits.items = [OUTFIT_A, OUTFIT_B];
+      const { container } = render(<IdPhotoWorkspace />);
+      fireEvent.change(screen.getByLabelText('Document'), { target: { value: 'general' } });
+      chooseFile(container, samplePhoto());
+      await screen.findByRole('button', { name: /Download JPG/i });
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Dark suit, wide' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Fit again' })).toBeInTheDocument());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Original' }));
+      expect(
+        screen.getByText('An outfit needs a plain background, so yours was removed.'),
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'White' }));
+      expect(
+        screen.queryByText('An outfit needs a plain background, so yours was removed.'),
+      ).toBeNull();
     });
   });
 });

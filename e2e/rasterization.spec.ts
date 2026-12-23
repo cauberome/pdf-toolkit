@@ -452,6 +452,147 @@ test('12 MP background export keeps the subject and the original canvas', async 
   expect(result.row).toEqual([255,255,255,255, 0,0,0,255, 255,255,255,255]);
 });
 
+test('General outfit follows tilt, restores painted pixels and matches the 12 MP export', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { outfits, masks, presets, idPhoto } = window.engineApi!;
+    const { drawWithOutfit, fullyVisible, loadOutfit } = await outfits();
+    function surface(width: number, height: number) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      return canvas.getContext('2d', { willReadFrequently: true })!;
+    }
+    const jacket = surface(200, 200);
+    jacket.fillStyle = '#223366';
+    jacket.fillRect(42, 0, 116, 200);
+    const outfit = { id: 'test', label: 'Test', file: 'missing.webp', width: 200, height: 200,
+      collarLeft: { x: 80, y: 0 }, collarRight: { x: 120, y: 0 } };
+    const failed = await loadOutfit(outfit).then(() => 'loaded', e => e.code);
+    const crop = { x: 0, y: 0, width: 3000, height: 4000 };
+    const mask = { crop, width: 300, height: 400, alpha: new Uint8ClampedArray(120000).fill(255) };
+    const background = { mask, colour: '#ffffff' };
+    const layer = { outfit, picture: jacket.canvas, visible: fullyVisible(mask), neck: null,
+      placement: { x: .5, y: .65, scale: 1, degrees: 0 } };
+    function portrait(width: number, height: number) {
+      const ctx = surface(width, height);
+      ctx.fillStyle = '#ffd090';
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = '#00ff00';
+      ctx.fillRect(0, height * .65, width, height);
+      return ctx;
+    }
+    let green = 0, changed = 0;
+    for (const degrees of [0, 12]) {
+      layer.placement.degrees = degrees;
+      const ctx = portrait(300, 400);
+      const before = ctx.getImageData(0, 0, 300, 400).data;
+      drawWithOutfit(ctx, background, layer);
+      const after = ctx.getImageData(0, 0, 300, 400).data;
+      for (let i = 0; i < 120000; i++) {
+        const dy = Math.floor(i / 300) + .5 - 260 - (i % 300 + .5 - 150) * Math.tan(degrees * Math.PI / 180);
+        if (dy > 1 && after[i * 4 + 1] === 255 && after[i * 4] === 0) green++;
+        if (dy < -1 && before.subarray(i * 4, i * 4 + 4).some((v, c) => v !== after[i * 4 + c])) changed++;
+      }
+    }
+    const visible = masks.paintMask(layer.visible, { mode: 'remove', radius: 15,
+      points: [{ x: 15, y: 350 }, { x: 150, y: 350 }] });
+    const restored = portrait(300, 400);
+    drawWithOutfit(restored, background, { ...layer, visible });
+    const samples = [15, 150].map(x => [...restored.getImageData(x, 350, 1, 1).data]);
+    const preview = portrait(320, 427);
+    drawWithOutfit(preview, background, layer);
+    const source = portrait(3000, 4000).canvas;
+    const startedAt = Date.now();
+    const start = performance.now();
+    const { data } = await idPhoto.renderIdPhoto({ preset: presets[4], size: { width: 30, height: 40 },
+      source, crop, fileName: 'test.png', background, outfit: layer });
+    const ms = performance.now() - start;
+    const jpeg = await createImageBitmap(new Blob([data], { type: 'image/jpeg' }));
+    const decoded = surface(320, 427);
+    decoded.drawImage(jpeg, 0, 0, 320, 427);
+    const a = preview.getImageData(0, 0, 320, 427).data;
+    const b = decoded.getImageData(0, 0, 320, 427).data;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) if (i % 4 !== 3) diff += Math.abs(a[i] - b[i]);
+    return { ms, startedAt, failed, green, changed, samples, diff: diff / (320 * 427 * 3),
+      jacket: [...preview.getImageData(160, 350, 1, 1).data] };
+  });
+  test.info().annotations.push({ type: '12 MP outfit', description: JSON.stringify(result) });
+  expect(result.failed).toBe('OUTFIT_UNAVAILABLE');
+  expect(result.green).toBe(0);
+  expect(result.changed).toBe(0);
+  expect(result.jacket).toEqual([34, 51, 102, 255]);
+  expect(result.samples).toEqual([[0,255,0,255], [0,255,0,255]]);
+  expect(result.diff).toBeLessThan(3);
+});
+
+test('shoulders clear below the jaw without moving when the mask is brushed', async ({ page }) => {
+  const counts = await page.evaluate(async () => {
+    const { outfits, masks } = window.engineApi!;
+    const { drawWithOutfit, fullyVisible, findNeck, fitOutfit } = await outfits();
+    const surface = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 300;
+      canvas.height = 400;
+      return canvas.getContext('2d')!;
+    };
+    const alpha = new Uint8ClampedArray(300 * 400);
+    for (let y = 20; y < 400; y++) {
+      const half = y < 155 ? 90 : y === 155 ? 48 : 145;
+      alpha.fill(255, y * 300 + 150 - half, y * 300 + 150 + half);
+    }
+    const mask = { width: 300, height: 400, alpha, crop: { x: 0, y: 0, width: 300, height: 400 } };
+    const outfit = { id: 'shirt', label: 'Shirt', file: 'test.webp', width: 300, height: 400,
+      collarLeft: { x: 94, y: 0 }, collarRight: { x: 206, y: 0 } };
+    const shirt = surface();
+    shirt.fillStyle = '#254178';
+    shirt.fillRect(50, 0, 200, 400);
+    const guide = { chin: .8, crownLowest: .2, crownHighest: .1 };
+    const neck = findNeck(mask);
+    const placement = fitOutfit(outfit, mask, guide);
+    const layer = { outfit, neck, placement, picture: shirt.canvas, visible: fullyVisible(mask) };
+    function draw(person: typeof mask, dressed: boolean) {
+      const ctx = surface();
+      ctx.fillStyle = '#f0b090';
+      ctx.fillRect(0, 0, 300, 400);
+      ctx.fillStyle = '#00ff00';
+      ctx.fillRect(0, 156, 300, 244);
+      if (dressed) drawWithOutfit(ctx, { mask: person, colour: '#ffffff' }, layer);
+      else masks.replaceCanvasBackground(ctx, person, '#ffffff');
+      return ctx.getImageData(0, 0, 300, 400).data;
+    }
+    const original = draw(mask, false);
+    const dressed = draw(mask, true);
+    const edited = masks.paintMask(mask, { mode: 'remove', radius: 9, points: [{ x: 104, y: 155 }] });
+    const brushed = draw(edited, true);
+    // Moving the clothing away exposes the person-anchored clearing lines.
+    layer.placement = { x: .7, y: .85, scale: 1.3, degrees: 12 };
+    const moved = draw(mask, true);
+    let cut = 0, green = 0, paintLeak = 0, painted = 0, fade = 0;
+    for (let i = 0; i < alpha.length; i++) {
+      const x = i % 300, y = Math.floor(i / 300);
+      const radius = 48 - 4 * Math.max(0, Math.min(1, (y - 155) / 55));
+      const distance = Math.abs(x + .5 - 150) - radius;
+      const differs = (a: Uint8ClampedArray, b: Uint8ClampedArray) =>
+        a.subarray(i * 4, i * 4 + 4).some((v, c) => v !== b[i * 4 + c]);
+      if ((y < 155 || (y < 210 && distance < -.1)) && differs(dressed, original)) cut++;
+      if (y >= 156 && y < 210 && distance > 4.1 &&
+          (dressed[i * 4] !== 255 || moved[i * 4] !== 255)) green++;
+      if (y === 180 && distance > 1 && distance < 3 && dressed[i * 4] > 0 && dressed[i * 4] < 255) fade++;
+      if (differs(brushed, dressed)) {
+        if (edited.alpha[i] === alpha[i]) paintLeak++;
+        else painted++;
+      }
+    }
+    return { cut, green, paintLeak, painted, fade };
+  });
+  expect(counts.cut).toBe(0);
+  expect(counts.green).toBe(0);
+  expect(counts.fade).toBeGreaterThan(0);
+  expect(counts.paintLeak).toBe(0);
+  expect(counts.painted).toBeGreaterThan(0);
+});
+
 test.describe('photo orientation', () => {
   const cases = [1, 2, 3, 4, 5, 6, 7, 8].map((orientation) => ({ orientation, padded: false }));
   cases.push({ orientation: 6, padded: true });

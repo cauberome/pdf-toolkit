@@ -3,6 +3,7 @@ import { CropRect, CropView, headGuide } from '../../engine/idPhoto';
 import type { IdPhotoPreset, SizeMm } from '../../engine/idPhotoPresets';
 import type { PersonMask } from '../../engine/personClient';
 import { BrushStroke, paintMask, replaceBackground } from '../../engine/personMask';
+import { drawWithOutfit, type OutfitLayer, type OutfitPlacement } from '../../engine/outfitLayer';
 import type { BrushToolMode } from './IdPhotoBackground';
 
 interface IdPhotoFrameProps {
@@ -13,9 +14,12 @@ interface IdPhotoFrameProps {
   crop: CropRect;
   onViewChange: (next: CropView) => void;
   background?: { colour: string; mask: PersonMask } | null;
+  outfit?: OutfitLayer | null;
   brushMode?: BrushToolMode;
   brushRadius?: number;
   onPaintStroke?: (stroke: BrushStroke) => void;
+  onOutfitPaintStroke?: (stroke: BrushStroke) => void;
+  onOutfitPlacementChange?: (next: OutfitPlacement) => void;
 }
 
 function clamp(n: number, min: number, max: number): number {
@@ -49,9 +53,12 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
   crop,
   onViewChange,
   background = null,
+  outfit = null,
   brushMode = 'move',
   brushRadius = 16,
   onPaintStroke,
+  onOutfitPaintStroke,
+  onOutfitPlacementChange,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragRef = useRef<{
@@ -60,8 +67,15 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
     startY: number;
     startView: CropView;
   } | null>(null);
+  const outfitDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startPlacement: OutfitPlacement;
+  } | null>(null);
   const strokeRef = useRef<{
     pointerId: number;
+    target: 'background' | 'outfit';
     mode: 'keep' | 'remove';
     points: { x: number; y: number }[];
     liveMask: PersonMask;
@@ -70,7 +84,12 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
   const rafRef = useRef<number | null>(null);
   const [cursor, setCursor] = useState<{ x: number; y: number; diameter: number } | null>(null);
 
-  const isPainting = Boolean(background && (brushMode === 'keep' || brushMode === 'remove'));
+  const isPaintingBackground = Boolean(background && (brushMode === 'keep' || brushMode === 'remove'));
+  const isPaintingOutfit = Boolean(
+    background && outfit && (brushMode === 'show-photo' || brushMode === 'show-outfit'),
+  );
+  const isPainting = isPaintingBackground || isPaintingOutfit;
+  const isMovingOutfit = Boolean(background && outfit && brushMode === 'outfit');
 
   const MAX_FRAME_WIDTH = 320;
   const MAX_FRAME_HEIGHT = 480;
@@ -82,7 +101,7 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
   const actualCentreY = (crop.y + crop.height / 2) / source.height;
 
   const drawPreview = useCallback(
-    (activeMask: PersonMask | null, colour: string | null) => {
+    (activeMask: PersonMask | null, colour: string | null, activeOutfit: OutfitLayer | null) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       canvas.width = previewWidth;
@@ -101,7 +120,9 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
         previewWidth,
         previewHeight,
       );
-      if (activeMask && colour) {
+      if (activeMask && colour && activeOutfit) {
+        drawWithOutfit(ctx, { colour, mask: activeMask }, activeOutfit);
+      } else if (activeMask && colour) {
         const pixels = ctx.getImageData(0, 0, previewWidth, previewHeight);
         replaceBackground(pixels, activeMask, colour);
         ctx.putImageData(pixels, 0, 0);
@@ -111,8 +132,8 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
   );
 
   useEffect(() => {
-    drawPreview(background?.mask ?? null, background?.colour ?? null);
-  }, [drawPreview, background]);
+    drawPreview(background?.mask ?? null, background?.colour ?? null, outfit);
+  }, [drawPreview, background, outfit]);
 
   useEffect(() => {
     return () => {
@@ -167,7 +188,11 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
       radius: brushRadius,
       mode: stroke.mode,
     });
-    drawPreview(stroke.liveMask, background.colour);
+    if (stroke.target === 'outfit' && outfit) {
+      drawPreview(background.mask, background.colour, { ...outfit, visible: stroke.liveMask });
+    } else {
+      drawPreview(stroke.liveMask, background.colour, outfit);
+    }
   };
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -176,7 +201,7 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
     event.currentTarget.setPointerCapture?.(event.pointerId);
     updateCursor(event);
 
-    if (isPainting && background && (brushMode === 'keep' || brushMode === 'remove')) {
+    if (isPaintingBackground && background && (brushMode === 'keep' || brushMode === 'remove')) {
       const pt = toMaskPoint(event);
       if (pt) {
         const liveMask = paintMask(background.mask, {
@@ -186,13 +211,51 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
         });
         strokeRef.current = {
           pointerId: event.pointerId,
+          target: 'background',
           mode: brushMode,
           points: [pt],
           liveMask,
           pendingFrom: 1,
         };
-        drawPreview(liveMask, background.colour);
+        drawPreview(liveMask, background.colour, outfit);
       }
+      return;
+    }
+
+    if (
+      isPaintingOutfit &&
+      background &&
+      outfit &&
+      (brushMode === 'show-photo' || brushMode === 'show-outfit')
+    ) {
+      const pt = toMaskPoint(event);
+      if (pt) {
+        const paintMode: 'keep' | 'remove' = brushMode === 'show-outfit' ? 'keep' : 'remove';
+        const liveMask = paintMask(outfit.visible, {
+          points: [pt],
+          radius: brushRadius,
+          mode: paintMode,
+        });
+        strokeRef.current = {
+          pointerId: event.pointerId,
+          target: 'outfit',
+          mode: paintMode,
+          points: [pt],
+          liveMask,
+          pendingFrom: 1,
+        };
+        drawPreview(background.mask, background.colour, { ...outfit, visible: liveMask });
+      }
+      return;
+    }
+
+    if (isMovingOutfit && outfit) {
+      outfitDragRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startPlacement: { ...outfit.placement },
+      };
       return;
     }
 
@@ -216,6 +279,20 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
           rafRef.current = requestAnimationFrame(flushLiveStroke);
         }
       }
+      return;
+    }
+
+    const outfitDrag = outfitDragRef.current;
+    if (outfitDrag && outfitDrag.pointerId === event.pointerId && onOutfitPlacementChange) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const dx = (event.clientX - outfitDrag.startX) / rect.width;
+      const dy = (event.clientY - outfitDrag.startY) / rect.height;
+      onOutfitPlacementChange({
+        ...outfitDrag.startPlacement,
+        x: clamp(outfitDrag.startPlacement.x + dx, -0.5, 1.5),
+        y: clamp(outfitDrag.startPlacement.y + dy, -0.5, 1.5),
+      });
       return;
     }
 
@@ -245,10 +322,17 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
         rafRef.current = null;
       }
       strokeRef.current = null;
-      if (stroke.points.length > 0 && onPaintStroke) {
-        onPaintStroke({ points: stroke.points, radius: brushRadius, mode: stroke.mode });
+      if (stroke.points.length > 0) {
+        if (stroke.target === 'outfit') {
+          onOutfitPaintStroke?.({ points: stroke.points, radius: brushRadius, mode: stroke.mode });
+        } else {
+          onPaintStroke?.({ points: stroke.points, radius: brushRadius, mode: stroke.mode });
+        }
       }
       return;
+    }
+    if (outfitDragRef.current?.pointerId === event.pointerId) {
+      outfitDragRef.current = null;
     }
     if (dragRef.current?.pointerId === event.pointerId) {
       dragRef.current = null;
@@ -257,6 +341,35 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const stepFraction = event.shiftKey ? 0.05 : 0.01;
+
+    if (isMovingOutfit && outfit && onOutfitPlacementChange) {
+      let nextX = outfit.placement.x;
+      let nextY = outfit.placement.y;
+      switch (event.key) {
+        case 'ArrowLeft':
+          nextX -= stepFraction;
+          break;
+        case 'ArrowRight':
+          nextX += stepFraction;
+          break;
+        case 'ArrowUp':
+          nextY -= stepFraction;
+          break;
+        case 'ArrowDown':
+          nextY += stepFraction;
+          break;
+        default:
+          return;
+      }
+      event.preventDefault();
+      onOutfitPlacementChange({
+        ...outfit.placement,
+        x: clamp(nextX, -0.5, 1.5),
+        y: clamp(nextY, -0.5, 1.5),
+      });
+      return;
+    }
+
     const stepX = (stepFraction * crop.width) / source.width;
     const stepY = (stepFraction * crop.height) / source.height;
 
@@ -285,9 +398,13 @@ export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
     onViewChange({ ...view, ...clamped });
   };
 
-  const frameAriaLabel = isPainting
-    ? 'Photo crop frame. Drag to paint the background mask, or use arrow keys to position the photo.'
-    : 'Photo crop frame. Drag or use arrow keys to position the photo; hold Shift for larger steps.';
+  const frameAriaLabel = isPaintingOutfit
+    ? 'Photo crop frame. Drag to paint where the photo or outfit shows, or switch to Move outfit to reposition.'
+    : isPaintingBackground
+      ? 'Photo crop frame. Drag to paint the background mask, or use arrow keys to position the photo.'
+      : isMovingOutfit
+        ? 'Photo crop frame. Drag or use arrow keys to move the outfit; hold Shift for larger steps.'
+        : 'Photo crop frame. Drag or use arrow keys to position the photo; hold Shift for larger steps.';
 
   return (
     <div

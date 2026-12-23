@@ -18,23 +18,45 @@ import {
   IdPhotoWarning,
   checkBackground,
   cropFor,
+  headGuide,
   loadIdPhoto,
   renderIdPhoto,
 } from '../../engine/idPhoto';
 import { findPerson, type PersonMask } from '../../engine/personClient';
 import { BrushStroke, paintMask, replaceBackground } from '../../engine/personMask';
+import { OUTFITS, type Outfit } from '../../engine/outfits';
+import {
+  findNeck,
+  fitOutfit,
+  fullyVisible,
+  loadOutfit,
+  type OutfitLayer,
+  type OutfitPlacement,
+} from '../../engine/outfitLayer';
 import { downloadFile } from '../../engine/download';
 import { idPhotoFilename } from '../../engine/naming';
-import { toUserMessage } from '../../engine/errors';
+import { isProcessingError, toUserMessage } from '../../engine/errors';
 import { IMAGE_ACCEPT, NO_IMAGES_MESSAGE, looksLikeImage } from './imageQueue';
 import { IdPhotoFrame } from './IdPhotoFrame';
-import { BrushToolMode, IdPhotoBackground, IdPhotoBrushControls } from './IdPhotoBackground';
+import {
+  BrushToolMode,
+  IdPhotoBackground,
+  IdPhotoBrushControls,
+  WHITE_BACKGROUND,
+} from './IdPhotoBackground';
+import { IdPhotoOutfitControls, IdPhotoOutfits } from './IdPhotoOutfits';
+
+const STALE_DETECT = Symbol('stale-detect');
 
 function sameCrop(a: CropRect, b: CropRect): boolean {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
 const MAX_UNDO_STEPS = 20;
+
+type UndoEntry =
+  | { target: 'background'; mask: PersonMask }
+  | { target: 'outfit'; visible: PersonMask };
 
 type DocumentChoiceId = IdPhotoPreset['id'] | 'canada-passport';
 
@@ -106,8 +128,9 @@ export const IdPhotoWorkspace: React.FC = () => {
   // Background replacement state
   const [bgColour, setBgColour] = useState<string | null>(null);
   const [customColour, setCustomColour] = useState('#dbeafe');
+  const [detectedMask, setDetectedMask] = useState<PersonMask | null>(null);
   const [mask, setMask] = useState<PersonMask | null>(null);
-  const [maskHistory, setMaskHistory] = useState<PersonMask[]>([]);
+  const [undoHistory, setUndoHistory] = useState<UndoEntry[]>([]);
   const [hasDetectedOnce, setHasDetectedOnce] = useState(false);
   const [isDetecting, setIsDetecting] = useState(false);
   const [brushMode, setBrushMode] = useState<BrushToolMode>('move');
@@ -115,11 +138,32 @@ export const IdPhotoWorkspace: React.FC = () => {
   const [reapplyNotice, setReapplyNotice] = useState<string | null>(null);
   const detectEpochRef = useRef(0);
   const pendingColourRef = useRef<string | null>(null);
+  const inflightDetectRef = useRef<{ epoch: number; promise: Promise<PersonMask> } | null>(null);
+
+  // Formal outfit state (General photo only)
+  const [selectedOutfitId, setSelectedOutfitId] = useState<string | null>(null);
+  const [outfitPicture, setOutfitPicture] = useState<HTMLCanvasElement | null>(null);
+  const [outfitPlacement, setOutfitPlacement] = useState<OutfitPlacement | null>(null);
+  const [outfitVisible, setOutfitVisible] = useState<PersonMask | null>(null);
+  const [isLoadingOutfit, setIsLoadingOutfit] = useState(false);
+  const [outfitNotice, setOutfitNotice] = useState<string | null>(null);
+  const [outfitSectionNotice, setOutfitSectionNotice] = useState<string | null>(null);
+  const [outfitError, setOutfitError] = useState<string | null>(null);
+  const outfitEpochRef = useRef(0);
+  const outfitCacheRef = useRef<Map<string, HTMLCanvasElement>>(new Map());
+  const pendingOutfitRef = useRef<Outfit | null>(null);
 
   const isCanada = selectedId === 'canada-passport';
   const preset: IdPhotoPreset | null = isCanada
     ? null
     : ID_PHOTO_PRESETS.find((p) => p.id === selectedId) ?? ID_PHOTO_PRESETS[0];
+
+  const availableOutfits = OUTFITS;
+  const showOutfits = Boolean(preset && preset.id === 'general' && availableOutfits.length > 0);
+  const selectedOutfit = useMemo(
+    () => (selectedOutfitId ? availableOutfits.find((o) => o.id === selectedOutfitId) ?? null : null),
+    [selectedOutfitId, availableOutfits],
+  );
 
   const parsedWidth = Number(customWidth);
   const parsedHeight = Number(customHeight);
@@ -145,6 +189,16 @@ export const IdPhotoWorkspace: React.FC = () => {
     return cropFor({ width: source.width, height: source.height }, activeSize, view);
   }, [source, activeSize, view]);
 
+  const guide = useMemo(
+    () => (preset ? headGuide(preset, activeSize) : null),
+    [preset, activeSize],
+  );
+
+  const detectedNeck = useMemo(
+    () => (detectedMask ? findNeck(detectedMask) : null),
+    [detectedMask],
+  );
+
   const activeBackground = useMemo(
     () =>
       preset &&
@@ -158,6 +212,48 @@ export const IdPhotoWorkspace: React.FC = () => {
     [preset, bgColour, mask, crop],
   );
 
+  const activeOutfit = useMemo<OutfitLayer | null>(() => {
+    if (
+      !preset ||
+      preset.id !== 'general' ||
+      !activeBackground ||
+      !selectedOutfit ||
+      !outfitPicture ||
+      !outfitPlacement ||
+      !outfitVisible ||
+      !crop ||
+      !sameCrop(outfitVisible.crop, crop)
+    ) {
+      return null;
+    }
+    return {
+      outfit: selectedOutfit,
+      picture: outfitPicture,
+      placement: outfitPlacement,
+      visible: outfitVisible,
+      neck: detectedNeck,
+    };
+  }, [
+    preset,
+    activeBackground,
+    selectedOutfit,
+    outfitPicture,
+    outfitPlacement,
+    outfitVisible,
+    crop,
+    detectedNeck,
+  ]);
+
+  const fittedOutfitScale = useMemo(() => {
+    if (!selectedOutfit || !detectedMask || !guide) return 1;
+    return fitOutfit(selectedOutfit, detectedMask, guide).scale;
+  }, [selectedOutfit, detectedMask, guide]);
+
+  const outfitSizePercent = useMemo(() => {
+    if (!outfitPlacement || fittedOutfitScale <= 0) return 100;
+    return Math.max(50, Math.min(200, Math.round((outfitPlacement.scale / fittedOutfitScale) * 100)));
+  }, [outfitPlacement, fittedOutfitScale]);
+
   const backgroundIssues = useMemo<BackgroundIssue[]>(() => {
     if (!source || !crop || !preset) return [];
     const frame = sampleCroppedFrame(source, crop);
@@ -167,15 +263,52 @@ export const IdPhotoWorkspace: React.FC = () => {
     return checkBackground(frame, preset.background.required);
   }, [source, crop, preset, activeBackground]);
 
-  const clearBackgroundEdit = (notice: string | null = null) => {
+  const clearOutfitEdit = (
+    topNotice: string | null = null,
+    sectionNotice: string | null = null,
+  ) => {
+    outfitEpochRef.current += 1;
+    pendingOutfitRef.current = null;
+    setIsLoadingOutfit(false);
+    setSelectedOutfitId(null);
+    setOutfitPicture(null);
+    setOutfitPlacement(null);
+    setOutfitVisible(null);
+    setUndoHistory((prev) => prev.filter((entry) => entry.target === 'background'));
+    setBrushMode((prev) =>
+      prev === 'outfit' || prev === 'show-photo' || prev === 'show-outfit' ? 'move' : prev,
+    );
+    setOutfitNotice(topNotice);
+    setOutfitSectionNotice(sectionNotice);
+    setOutfitError(null);
+  };
+
+  const clearBackgroundEdit = (notice: string | null = null, keepSelectedOutfit = false) => {
     detectEpochRef.current += 1;
     pendingColourRef.current = null;
+    inflightDetectRef.current = null;
     setIsDetecting(false);
     setBgColour(null);
+    setDetectedMask(null);
     setMask(null);
-    setMaskHistory([]);
+    setUndoHistory([]);
+    setOutfitPlacement(null);
+    setOutfitVisible(null);
     setBrushMode('move');
     setReapplyNotice(notice);
+    if (!keepSelectedOutfit) {
+      outfitEpochRef.current += 1;
+      pendingOutfitRef.current = null;
+      setIsLoadingOutfit(false);
+      setSelectedOutfitId(null);
+      setOutfitPicture(null);
+    } else if (pendingOutfitRef.current) {
+      const pending = pendingOutfitRef.current;
+      pendingOutfitRef.current = null;
+      setSelectedOutfitId(pending.id);
+      setOutfitPicture(outfitCacheRef.current.get(pending.id) ?? null);
+      setIsLoadingOutfit(false);
+    }
   };
 
   const handleCropChange = (nextSize: SizeMm, nextView: CropView) => {
@@ -188,6 +321,7 @@ export const IdPhotoWorkspace: React.FC = () => {
         bgColour !== null || isDetecting
           ? 'The photo moved, so the background needs to be applied again.'
           : null,
+        true,
       );
     }
   };
@@ -202,8 +336,16 @@ export const IdPhotoWorkspace: React.FC = () => {
         ? null
         : ID_PHOTO_PRESETS.find((p) => p.id === nextId) ?? null;
 
+    if (nextId !== 'general' && (selectedOutfitId !== null || isLoadingOutfit)) {
+      clearOutfitEdit('Outfits are only for General photos, so yours was removed.', null);
+    } else {
+      setOutfitNotice(null);
+      setOutfitSectionNotice(null);
+      setOutfitError(null);
+    }
+
     if (!nextPreset || nextPreset.background.policy === 'banned') {
-      clearBackgroundEdit(null);
+      clearBackgroundEdit(null, false);
       return;
     }
 
@@ -217,9 +359,39 @@ export const IdPhotoWorkspace: React.FC = () => {
           bgColour !== null || isDetecting
             ? 'The frame size changed, so the background needs to be applied again.'
             : null,
+          nextId === 'general',
         );
       }
     }
+  };
+
+  const ensureDetectedMask = (): { epoch: number; promise: Promise<PersonMask> } => {
+    if (detectedMask && crop && sameCrop(detectedMask.crop, crop)) {
+      return { epoch: detectEpochRef.current, promise: Promise.resolve(detectedMask) };
+    }
+    if (inflightDetectRef.current && inflightDetectRef.current.epoch === detectEpochRef.current) {
+      return inflightDetectRef.current;
+    }
+    const epoch = ++detectEpochRef.current;
+    setIsDetecting(true);
+    const promise = findPerson(source!, crop!, fileName)
+      .then((detected) => {
+        if (detectEpochRef.current === epoch) {
+          setHasDetectedOnce(true);
+          setDetectedMask(detected);
+          setMask(detected);
+          setUndoHistory([]);
+        }
+        return detected;
+      })
+      .finally(() => {
+        if (detectEpochRef.current === epoch) {
+          setIsDetecting(false);
+          inflightDetectRef.current = null;
+        }
+      });
+    inflightDetectRef.current = { epoch, promise };
+    return { epoch, promise };
   };
 
   const handleSelectColour = async (colour: string | null) => {
@@ -231,36 +403,84 @@ export const IdPhotoWorkspace: React.FC = () => {
     if (colour === null) {
       detectEpochRef.current += 1;
       pendingColourRef.current = null;
+      inflightDetectRef.current = null;
       setIsDetecting(false);
       setBgColour(null);
+      if (selectedOutfitId !== null || isLoadingOutfit || pendingOutfitRef.current !== null) {
+        clearOutfitEdit(null, 'An outfit needs a plain background, so yours was removed.');
+      }
       setBrushMode('move');
       return;
     }
 
+    setOutfitSectionNotice(null);
+    setOutfitError(null);
+
     if (preset.background.policy === 'banned') return;
 
-    if (mask && sameCrop(mask.crop, crop)) {
+    const reapplySavedOutfit = (baseMask: PersonMask, expectedDetectEpoch: number) => {
+      if (
+        preset.id !== 'general' ||
+        !selectedOutfit ||
+        (outfitVisible && sameCrop(outfitVisible.crop, baseMask.crop))
+      ) {
+        return;
+      }
+      const cachedPic =
+        outfitCacheRef.current.get(selectedOutfit.id) ??
+        (outfitPicture && selectedOutfit.id === selectedOutfitId ? outfitPicture : null);
+      if (cachedPic) {
+        setOutfitPicture(cachedPic);
+        setOutfitPlacement(fitOutfit(selectedOutfit, baseMask, headGuide(preset, activeSize)));
+        setOutfitVisible(fullyVisible(baseMask));
+        return;
+      }
+      const outfitEpoch = ++outfitEpochRef.current;
+      setIsLoadingOutfit(true);
+      void loadOutfit(selectedOutfit)
+        .then((pic) => {
+          outfitCacheRef.current.set(selectedOutfit.id, pic);
+          if (
+            outfitEpochRef.current !== outfitEpoch ||
+            detectEpochRef.current !== expectedDetectEpoch
+          ) {
+            return;
+          }
+          setOutfitPicture(pic);
+          setOutfitPlacement(fitOutfit(selectedOutfit, baseMask, headGuide(preset, activeSize)));
+          setOutfitVisible(fullyVisible(baseMask));
+        })
+        .catch((err) => {
+          if (outfitEpochRef.current !== outfitEpoch) return;
+          if (isProcessingError(err) && err.code === 'OUTFIT_UNAVAILABLE') {
+            setOutfitError(toUserMessage(err));
+          } else {
+            setErrorMessage(toUserMessage(err));
+          }
+        })
+        .finally(() => {
+          if (outfitEpochRef.current === outfitEpoch) {
+            setIsLoadingOutfit(false);
+          }
+        });
+    };
+
+    if (detectedMask && mask && sameCrop(mask.crop, crop)) {
       setBgColour(colour);
+      reapplySavedOutfit(detectedMask, detectEpochRef.current);
       return;
     }
 
     pendingColourRef.current = colour;
-    const epoch = ++detectEpochRef.current;
-    setIsDetecting(true);
+    const { epoch, promise } = ensureDetectedMask();
     try {
-      const detected = await findPerson(source, crop, fileName);
+      const detected = await promise;
       if (detectEpochRef.current !== epoch) return;
-      setHasDetectedOnce(true);
-      setMask(detected);
-      setMaskHistory([]);
       setBgColour(pendingColourRef.current ?? colour);
+      reapplySavedOutfit(detected, epoch);
     } catch (err) {
       if (detectEpochRef.current !== epoch) return;
       setErrorMessage(toUserMessage(err));
-    } finally {
-      if (detectEpochRef.current === epoch) {
-        setIsDetecting(false);
-      }
     }
   };
 
@@ -272,18 +492,135 @@ export const IdPhotoWorkspace: React.FC = () => {
     void handleSelectColour(colour);
   };
 
+  const handleSelectOutfit = async (outfit: Outfit | null) => {
+    if (!preset || preset.id !== 'general' || !source || !crop) return;
+
+    if (outfit !== null && activeOutfit && activeOutfit.outfit.id === outfit.id) {
+      if (isLoadingOutfit || pendingOutfitRef.current !== null) {
+        outfitEpochRef.current += 1;
+        pendingOutfitRef.current = null;
+        setIsLoadingOutfit(false);
+        setOutfitError(null);
+      }
+      return;
+    }
+
+    setErrorMessage(null);
+    setLastExport(null);
+    setOutfitNotice(null);
+    setOutfitSectionNotice(null);
+    setOutfitError(null);
+
+    if (outfit === null) {
+      clearOutfitEdit(null, null);
+      return;
+    }
+
+    setReapplyNotice(null);
+    const outfitEpoch = ++outfitEpochRef.current;
+    pendingOutfitRef.current = outfit;
+    setIsLoadingOutfit(true);
+
+    const cachedPicture = outfitCacheRef.current.get(outfit.id);
+    const picturePromise = cachedPicture
+      ? Promise.resolve(cachedPicture)
+      : loadOutfit(outfit).then((pic) => {
+          outfitCacheRef.current.set(outfit.id, pic);
+          return pic;
+        });
+
+    const { epoch: detectEpoch, promise: maskPromise } = ensureDetectedMask();
+
+    try {
+      const [picture, resolvedMask] = await Promise.all([
+        picturePromise,
+        maskPromise.catch((err) => {
+          if (detectEpochRef.current !== detectEpoch) {
+            throw STALE_DETECT;
+          }
+          throw err;
+        }),
+      ]);
+      if (outfitEpochRef.current !== outfitEpoch || detectEpochRef.current !== detectEpoch) {
+        return;
+      }
+      pendingOutfitRef.current = null;
+      setBgColour((prev) => prev ?? pendingColourRef.current ?? WHITE_BACKGROUND);
+      setSelectedOutfitId(outfit.id);
+      setOutfitPicture(picture);
+      setOutfitPlacement(fitOutfit(outfit, resolvedMask, headGuide(preset, activeSize)));
+      setOutfitVisible(fullyVisible(resolvedMask));
+      setUndoHistory((prev) => prev.filter((entry) => entry.target === 'background'));
+    } catch (err) {
+      if (err === STALE_DETECT) return;
+      if (outfitEpochRef.current !== outfitEpoch) return;
+      const isOutfitLoadError = isProcessingError(err) && err.code === 'OUTFIT_UNAVAILABLE';
+      if (detectEpochRef.current !== detectEpoch && !isOutfitLoadError) {
+        return;
+      }
+      pendingOutfitRef.current = null;
+      if (isOutfitLoadError) {
+        setOutfitError(toUserMessage(err));
+      } else {
+        setErrorMessage(toUserMessage(err));
+      }
+    } finally {
+      if (outfitEpochRef.current === outfitEpoch) {
+        setIsLoadingOutfit(false);
+      }
+    }
+  };
+
+  const handleFitOutfitAgain = () => {
+    if (!selectedOutfit || !detectedMask || !guide) return;
+    setOutfitPlacement(fitOutfit(selectedOutfit, detectedMask, guide));
+    setLastExport(null);
+  };
+
+  const handleOutfitSizePercentChange = (percent: number) => {
+    if (!outfitPlacement) return;
+    const clamped = Math.max(50, Math.min(200, percent));
+    setOutfitPlacement({
+      ...outfitPlacement,
+      scale: fittedOutfitScale * (clamped / 100),
+    });
+    setLastExport(null);
+  };
+
+  const handleOutfitDegreesChange = (degrees: number) => {
+    if (!outfitPlacement) return;
+    setOutfitPlacement({
+      ...outfitPlacement,
+      degrees: Math.max(-15, Math.min(15, degrees)),
+    });
+    setLastExport(null);
+  };
+
   const handlePaintStroke = (stroke: BrushStroke) => {
     if (!mask) return;
-    setMaskHistory((prev) => [...prev, mask].slice(-MAX_UNDO_STEPS));
+    const entry: UndoEntry = { target: 'background', mask };
+    setUndoHistory((prev) => [...prev, entry].slice(-MAX_UNDO_STEPS));
     setMask(paintMask(mask, stroke));
     setLastExport(null);
   };
 
+  const handleOutfitPaintStroke = (stroke: BrushStroke) => {
+    if (!outfitVisible) return;
+    const entry: UndoEntry = { target: 'outfit', visible: outfitVisible };
+    setUndoHistory((prev) => [...prev, entry].slice(-MAX_UNDO_STEPS));
+    setOutfitVisible(paintMask(outfitVisible, stroke));
+    setLastExport(null);
+  };
+
   const handleUndo = () => {
-    setMaskHistory((prev) => {
+    setUndoHistory((prev) => {
       if (prev.length === 0) return prev;
-      const previous = prev[prev.length - 1];
-      setMask(previous);
+      const last = prev[prev.length - 1];
+      if (last.target === 'outfit') {
+        setOutfitVisible(last.visible);
+      } else {
+        setMask(last.mask);
+      }
       setLastExport(null);
       return prev.slice(0, -1);
     });
@@ -303,7 +640,10 @@ export const IdPhotoWorkspace: React.FC = () => {
     setIsLoading(true);
     try {
       const canvas = await loadIdPhoto(file);
-      clearBackgroundEdit(null);
+      clearBackgroundEdit(null, false);
+      setOutfitNotice(null);
+      setOutfitSectionNotice(null);
+      setOutfitError(null);
       setSource(canvas);
       setFileName(file.name);
       setView(DEFAULT_VIEW);
@@ -315,7 +655,7 @@ export const IdPhotoWorkspace: React.FC = () => {
   };
 
   const handleDownload = async () => {
-    if (!preset || !source || !crop || !sizeValid || isDetecting) return;
+    if (!preset || !source || !crop || !sizeValid || isDetecting || isLoadingOutfit) return;
     setErrorMessage(null);
     setIsExporting(true);
     try {
@@ -326,6 +666,7 @@ export const IdPhotoWorkspace: React.FC = () => {
         crop,
         fileName,
         ...(activeBackground ? { background: activeBackground } : {}),
+        ...(activeOutfit ? { outfit: activeOutfit } : {}),
       });
       const outputName = idPhotoFilename(fileName);
       downloadFile(result.data, outputName, 'image/jpeg');
@@ -338,7 +679,10 @@ export const IdPhotoWorkspace: React.FC = () => {
   };
 
   const handleResetPhoto = () => {
-    clearBackgroundEdit(null);
+    clearBackgroundEdit(null, false);
+    setOutfitNotice(null);
+    setOutfitSectionNotice(null);
+    setOutfitError(null);
     setSource(null);
     setFileName('');
     setView(DEFAULT_VIEW);
@@ -415,6 +759,12 @@ export const IdPhotoWorkspace: React.FC = () => {
         </div>
       </div>
 
+      {outfitNotice && (
+        <p className="outfit-removed-notice" role="status">
+          {outfitNotice}
+        </p>
+      )}
+
       {/* Main layout */}
       {isCanada ? (
         <div className="panel id-photo-canada-card">
@@ -447,9 +797,15 @@ export const IdPhotoWorkspace: React.FC = () => {
                   view={view}
                   crop={crop}
                   background={activeBackground}
+                  outfit={activeOutfit}
                   brushMode={brushMode}
                   brushRadius={brushRadius}
                   onPaintStroke={handlePaintStroke}
+                  onOutfitPaintStroke={handleOutfitPaintStroke}
+                  onOutfitPlacementChange={(next) => {
+                    setOutfitPlacement(next);
+                    setLastExport(null);
+                  }}
                   onViewChange={(next) => {
                     setView(next);
                     handleCropChange(activeSize, next);
@@ -460,10 +816,22 @@ export const IdPhotoWorkspace: React.FC = () => {
                   <IdPhotoBrushControls
                     brushMode={brushMode}
                     brushRadius={brushRadius}
-                    canUndo={maskHistory.length > 0}
+                    canUndo={undoHistory.length > 0}
                     onBrushModeChange={setBrushMode}
                     onBrushRadiusChange={setBrushRadius}
                     onUndo={handleUndo}
+                  />
+                )}
+
+                {activeOutfit && !isDetecting && (
+                  <IdPhotoOutfitControls
+                    sizePercent={outfitSizePercent}
+                    degrees={outfitPlacement ? Math.round(outfitPlacement.degrees) : 0}
+                    brushMode={brushMode}
+                    onSizePercentChange={handleOutfitSizePercentChange}
+                    onDegreesChange={handleOutfitDegreesChange}
+                    onFitAgain={handleFitOutfitAgain}
+                    onBrushModeChange={setBrushMode}
                   />
                 )}
 
@@ -489,10 +857,18 @@ export const IdPhotoWorkspace: React.FC = () => {
                 </div>
 
                 <p className="frame-hint">
-                  {activeBackground && brushMode !== 'move'
-                    ? 'Drag on the photo to paint the background mask, or switch to Move to reposition.'
-                    : 'Drag the photo or focus the frame and use arrow keys (hold Shift for larger steps).'}
+                  {activeOutfit && (brushMode === 'show-photo' || brushMode === 'show-outfit')
+                    ? 'Drag on the photo to paint where the photo or outfit shows.'
+                    : activeOutfit && brushMode === 'outfit'
+                      ? 'Drag or focus the frame and use arrow keys to move the outfit.'
+                      : activeBackground && (brushMode === 'keep' || brushMode === 'remove')
+                        ? 'Drag on the photo to paint the background mask, or switch to Move to reposition.'
+                        : 'Drag the photo or focus the frame and use arrow keys (hold Shift for larger steps).'}
                 </p>
+
+                {showOutfits && (
+                  <p className="frame-hint">Leave room for your shoulders.</p>
+                )}
               </div>
             )}
           </div>
@@ -582,6 +958,17 @@ export const IdPhotoWorkspace: React.FC = () => {
               />
             )}
 
+            {source && showOutfits && (
+              <IdPhotoOutfits
+                outfits={availableOutfits}
+                selectedOutfitId={selectedOutfitId}
+                isLoading={isLoadingOutfit}
+                notice={outfitSectionNotice}
+                error={outfitError}
+                onSelectOutfit={(o) => void handleSelectOutfit(o)}
+              />
+            )}
+
             {/* Background check results */}
             {source && preset!.background.required !== 'any' && (
               <div className="bg-check-section">
@@ -629,7 +1016,7 @@ export const IdPhotoWorkspace: React.FC = () => {
                 type="button"
                 className="btn btn-primary btn-lg download-btn"
                 onClick={handleDownload}
-                disabled={!sizeValid || isExporting || isLoading || isDetecting}
+                disabled={!sizeValid || isExporting || isLoading || isDetecting || isLoadingOutfit}
               >
                 <Download size={18} />
                 <span>{isExporting ? 'Preparing JPG...' : 'Download JPG'}</span>
@@ -681,6 +1068,14 @@ export const IdPhotoWorkspace: React.FC = () => {
           border: 1px solid var(--accent-cyan-border);
           color: var(--accent-cyan);
           font-size: 0.88rem;
+        }
+        .outfit-removed-notice {
+          padding: 0.65rem 1rem;
+          border-radius: var(--radius-md);
+          background: var(--accent-amber-light);
+          border: 1px solid var(--accent-amber-border);
+          color: var(--accent-amber);
+          font-size: 0.86rem;
         }
         .disclaimer-icon {
           color: var(--accent-cyan);

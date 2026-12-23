@@ -12,6 +12,7 @@ import type { EngineApi } from './api';
 import * as idPhoto from '../../src/engine/idPhoto';
 import { ID_PHOTO_PRESETS as presets } from '../../src/engine/idPhotoPresets';
 import * as personClient from '../../src/engine/personClient';
+import * as masks from '../../src/engine/personMask';
 
 function fromBase64(value: string): Uint8Array {
   const binary = atob(value);
@@ -31,7 +32,8 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-const api: EngineApi = { presets, idPhoto, personClient, advanced, core, renderer, errors, fromBase64, toBase64 };
+const api: EngineApi = { presets, idPhoto, personClient, advanced, core, renderer, errors, fromBase64, toBase64,
+  masks, outfits: () => import('../../src/engine/outfitLayer') };
 window.engineApi = api;
 
 document.body.dataset.harness = 'ready';

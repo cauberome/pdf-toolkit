@@ -2,10 +2,12 @@ import React from 'react';
 import { AlertTriangle, Eraser, Move, Paintbrush, Undo2 } from 'lucide-react';
 import type { BackgroundPolicy } from '../../engine/idPhotoPresets';
 
-export type BrushToolMode = 'move' | 'keep' | 'remove';
+export type BrushToolMode = 'move' | 'keep' | 'remove' | 'outfit' | 'show-photo' | 'show-outfit';
+
+export const WHITE_BACKGROUND = '#ffffff';
 
 const PRESET_COLOURS = [
-  { label: 'White', value: '#ffffff' },
+  { label: 'White', value: WHITE_BACKGROUND },
   { label: 'Light grey', value: '#e6e6e6' },
   { label: 'Blue', value: '#4a90d9' },
 ] as const;
@@ -74,7 +76,10 @@ export const IdPhotoBrushControls: React.FC<IdPhotoBrushControlsProps> = ({
       </button>
     </div>
 
-    {brushMode !== 'move' && (
+    {(brushMode === 'keep' ||
+      brushMode === 'remove' ||
+      brushMode === 'show-photo' ||
+      brushMode === 'show-outfit') && (
       <div className="brush-size-row" role="group" aria-label="Brush size">
         <span className="brush-size-label">Brush size</span>
         {BRUSH_SIZES.map((size) => (

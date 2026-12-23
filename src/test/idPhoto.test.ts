@@ -4,6 +4,26 @@ import { ID_PHOTO_PRESETS } from '../engine/idPhotoPresets';
 import { idPhotoFilename } from '../engine/naming';
 
 const size = { width: 35, height: 45 };
+it.each(ID_PHOTO_PRESETS)('checks outfit permission and crop before drawing for $id', async preset => {
+  const crop = { x: 0, y: 0, width: 35, height: 45 };
+  const source = document.createElement('canvas');
+  const mask = { width: 1, height: 1, alpha: Uint8ClampedArray.of(255), crop };
+  const outfit = {
+    outfit: { id: 'test', label: 'Test', file: 'test.webp', width: 10, height: 10,
+      collarLeft: { x: 4, y: 0 }, collarRight: { x: 6, y: 0 } },
+    picture: source, placement: { x: .5, y: .8, scale: 1, degrees: 0 }, visible: mask, neck: null,
+  };
+  const request = { source, preset, crop, size, outfit, fileName: 'id.png' };
+  const background = { mask, colour: '#ffffff' };
+  if (preset.id !== 'general') {
+    await expect(renderIdPhoto({ ...request, background })).rejects.toMatchObject({ code: 'OUTFIT_NOT_ALLOWED' });
+  } else {
+    await expect(renderIdPhoto(request)).rejects.toMatchObject({ code: 'INVALID_SELECTION' });
+    const visible = { ...mask, crop: { ...crop, y: 1 } };
+    await expect(renderIdPhoto({ ...request, background, outfit: { ...outfit, visible } }))
+      .rejects.toMatchObject({ code: 'INVALID_SELECTION' });
+  }
+});
 it.each(ID_PHOTO_PRESETS)('guards background edits for $id', async preset => {
   const crop = { x: 2, y: 3, width: 35, height: 45 };
   const banned = preset.background.policy === 'banned';

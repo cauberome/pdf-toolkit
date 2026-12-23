@@ -13,6 +13,8 @@ import type * as renderer from '../../src/engine/pdfRenderer';
 import type * as errors from '../../src/engine/errors';
 
 export type EngineApi = {
+  outfits: () => Promise<typeof import('../../src/engine/outfitLayer')>;
+  masks: typeof import('../../src/engine/personMask');
   presets: typeof import('../../src/engine/idPhotoPresets').ID_PHOTO_PRESETS;
   idPhoto: typeof import('../../src/engine/idPhoto');
   personClient: typeof import('../../src/engine/personClient');

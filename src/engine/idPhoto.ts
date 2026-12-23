@@ -1,6 +1,7 @@
 import type { IdPhotoPreset, RequiredBackground, SizeMm } from './idPhotoPresets';
 import type { PersonMask } from './personClient';
 import { replaceCanvasBackground } from './personMask';
+import { drawWithOutfit, type OutfitLayer } from './outfitLayer';
 import { ProcessingError } from './errors';
 import { imageToCanvas, encodeCanvas } from './imageConverter';
 import { withDpi } from './imageDpi';
@@ -112,15 +113,25 @@ export type IdPhotoWarning =
 export type IdPhotoRequest = {
   preset: IdPhotoPreset; size: SizeMm; source: HTMLCanvasElement; crop: CropRect; fileName: string;
   background?: { colour: string; mask: PersonMask };
+  outfit?: OutfitLayer;
 };
 export type IdPhotoResult = { data: Uint8Array; width: number; height: number; dpi: number; warnings: IdPhotoWarning[] };
 export async function renderIdPhoto(request: IdPhotoRequest): Promise<IdPhotoResult> {
-  const { preset, size, source, crop, fileName, background } = request;
+  const { preset, size, source, crop, fileName, background, outfit } = request;
+  const matches = (old: CropRect) => old.x === crop.x && old.y === crop.y &&
+    old.width === crop.width && old.height === crop.height;
+  if (outfit) {
+    if (preset.id !== 'general') {
+      throw new ProcessingError('OUTFIT_NOT_ALLOWED', 'Outfit requires General photo', { fileName });
+    }
+    if (!background || !matches(outfit.visible.crop)) {
+      throw new ProcessingError('INVALID_SELECTION', 'Missing background or stale outfit mask', { fileName });
+    }
+  }
   if (background) {
     const banned = preset.background.policy === 'banned' || preset.id.startsWith('taiwan-');
     if (banned) throw new ProcessingError('BACKGROUND_EDIT_BANNED', 'Background edits banned', { fileName });
-    const old = background.mask.crop;
-    if (old.x !== crop.x || old.y !== crop.y || old.width !== crop.width || old.height !== crop.height) {
+    if (!matches(background.mask.crop)) {
       throw new ProcessingError('INVALID_SELECTION', 'Mask belongs to another crop', { fileName });
     }
   }
@@ -141,7 +152,8 @@ export async function renderIdPhoto(request: IdPhotoRequest): Promise<IdPhotoRes
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new ProcessingError('OUT_OF_MEMORY', 'Cannot create crop canvas', { fileName });
     ctx.drawImage(source, -x, -y);
-    if (background) replaceCanvasBackground(ctx, background.mask, background.colour);
+    if (background && outfit) drawWithOutfit(ctx, background, outfit);
+    else if (background) replaceCanvasBackground(ctx, background.mask, background.colour);
     const blob = await encodeCanvas(canvas, 'jpeg', fileName, quality);
     data = withDpi(new Uint8Array(await blob.arrayBuffer()), 'jpeg', dpi);
     if (!maxBytes || data.length <= maxBytes) break;
