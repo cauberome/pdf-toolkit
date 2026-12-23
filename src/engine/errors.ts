@@ -18,6 +18,9 @@ export type ProcessingErrorCode =
   | 'UNSUPPORTED_HDR'
   | 'FILE_READ_FAILED'
   | 'DECODER_UNAVAILABLE'
+  | 'DETECTOR_UNAVAILABLE'
+  | 'NO_PERSON_FOUND'
+  | 'BACKGROUND_EDIT_BANNED'
   | 'PAGE_OUT_OF_RANGE'
   | 'INVALID_SELECTION'
   | 'NO_EXTRACTABLE_TEXT'
@@ -98,6 +101,12 @@ export function toProcessingError(
 }
 
 const MESSAGES: Record<ProcessingErrorCode, (subject: string) => string> = {
+  BACKGROUND_EDIT_BANNED: (s) =>
+    `This document does not accept edited photos, so the background of ${s} was not changed.`,
+  DETECTOR_UNAVAILABLE: (s) =>
+    `${s} needs the person detector, which could not be loaded. Check your connection, then try again.`,
+  NO_PERSON_FOUND: (s) =>
+    `No person was found in ${s}. Position the photo so the head and shoulders fill the frame, then try again.`,
   EMPTY_FILE: (s) => `${s} is empty. Choose a file that contains data.`,
   NOT_A_PDF: (s) => `${s} is not a PDF file. Only PDF documents can be used here.`,
   CORRUPT_PDF: (s) => `${s} could not be read. The file may be damaged or incomplete.`,

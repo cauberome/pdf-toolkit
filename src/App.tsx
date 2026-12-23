@@ -10,6 +10,7 @@ import { ConvertWorkspace } from './components/workspaces/ConvertWorkspace';
 import { CompressWorkspace } from './components/workspaces/CompressWorkspace';
 import { CropWorkspace } from './components/workspaces/CropWorkspace';
 import { AddPagesWorkspace } from './components/workspaces/AddPagesWorkspace';
+import { IdPhotoWorkspace } from './components/workspaces/IdPhotoWorkspace';
 
 export const App: React.FC = () => {
   const [currentRoute, navigate] = useHashRoute();
@@ -30,6 +31,8 @@ export const App: React.FC = () => {
         return <CropWorkspace />;
       case 'add-pages':
         return <AddPagesWorkspace />;
+      case 'id-photo':
+        return <IdPhotoWorkspace />;
       case '':
       default:
         return <Dashboard onNavigate={navigate} />;

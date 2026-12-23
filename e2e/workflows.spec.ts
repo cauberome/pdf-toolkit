@@ -490,6 +490,7 @@ test.describe('deployment shape', () => {
       ['#/compress', /Compress/i],
       ['#/crop', /Crop/i],
       ['#/add-pages', /Add Pages/i],
+      ['#/id-photo', /ID Photo/i],
     ];
 
     for (const [route, heading] of routes) {
@@ -501,7 +502,7 @@ test.describe('deployment shape', () => {
   test('the layout fits a phone without sideways scrolling', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
 
-    for (const route of ['', '#/merge', '#/crop', '#/add-pages']) {
+    for (const route of ['', '#/merge', '#/crop', '#/add-pages', '#/id-photo']) {
       await page.goto(route);
 
       // Guard first: a page that failed to render has no overflow either, and
@@ -553,5 +554,197 @@ test.describe('deployment shape', () => {
     await downloadFrom(page, /Merge 2 Files/i);
 
     expect(external).toEqual([]);
+  });
+});
+
+test.describe('ID Photo', () => {
+  test('Taiwan passport crops to 35x45 ratio, records DPI, and strips EXIF', async ({ page }) => {
+    await page.goto('#/id-photo');
+    await page.getByLabel('Document').selectOption('taiwan-passport');
+    await chooseFiles(page, [pngFile('portrait.png', createPngBytes(900, 900))]);
+
+    const download = await downloadFrom(page, /Download JPG/i);
+    expect(download.suggestedFilename()).toBe('portrait-id-photo.jpg');
+    const bytes = await readDownload(download);
+
+    expect(bytes.toString('hex', 0, 3)).toBe('ffd8ff');
+    const image = await readImage(page, bytes, 'image/jpeg');
+    expect(image.size).toEqual([700, 900]);
+    // JFIF APP0 records 508 DPI (700 / (35 / 25.4) = 508)
+    expect([bytes[13], bytes.readUInt16BE(14), bytes.readUInt16BE(16)]).toEqual([1, 508, 508]);
+    // No EXIF APP1 block
+    expect(bytes.indexOf(Buffer.from('Exif\0\0', 'ascii'))).toBe(-1);
+  });
+
+  test('Vietnam passport crops to 40x60 ratio and records DPI', async ({ page }) => {
+    await page.goto('#/id-photo');
+    await page.getByLabel('Document').selectOption('vietnam-passport');
+    await chooseFiles(page, [pngFile('vn.png', createPngBytes(900, 900))]);
+
+    const download = await downloadFrom(page, /Download JPG/i);
+    expect(download.suggestedFilename()).toBe('vn-id-photo.jpg');
+    const bytes = await readDownload(download);
+
+    const image = await readImage(page, bytes, 'image/jpeg');
+    expect(image.size).toEqual([600, 900]);
+    // 600 / (40 / 25.4) = 381 DPI
+    expect([bytes[13], bytes.readUInt16BE(14), bytes.readUInt16BE(16)]).toEqual([1, 381, 381]);
+  });
+
+  test('a HEIC photo works in ID Photo', async ({ page }) => {
+    await page.goto('#/id-photo');
+    await chooseFiles(page, [heicFile('IMG_1.HEIC', createHeicBytes())]);
+
+    const download = await downloadFrom(page, /Download JPG/i);
+    expect(download.suggestedFilename()).toBe('IMG_1-id-photo.jpg');
+    const bytes = await readDownload(download);
+    expect(bytes.toString('hex', 0, 3)).toBe('ffd8ff');
+  });
+
+  test('Canada passport explains the rule and accepts no photo', async ({ page }) => {
+    await page.goto('#/id-photo');
+    await page.getByLabel('Document').selectOption('canada-passport');
+
+    await expect(page.getByText(/commercial photographer/i)).toBeVisible();
+    await expect(page.locator('input[type="file"]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Download JPG/i })).toHaveCount(0);
+  });
+
+  test('every header tab lies fully inside the nav at 1280 px', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('#/id-photo');
+
+    const nav = page.locator('header nav');
+    const navBox = await nav.boundingBox();
+    expect(navBox).not.toBeNull();
+
+    const tabs = nav.locator('button');
+    const tabCount = await tabs.count();
+    expect(tabCount).toBe(9);
+
+    for (let i = 0; i < tabCount; i++) {
+      const tabBox = await tabs.nth(i).boundingBox();
+      expect(tabBox, `tab ${i} has no bounding box`).not.toBeNull();
+      expect(tabBox!.x, `tab ${i} overflows left of nav`).toBeGreaterThanOrEqual(navBox!.x - 1);
+      expect(
+        tabBox!.x + tabBox!.width,
+        `tab ${i} overflows right of nav`,
+      ).toBeLessThanOrEqual(navBox!.x + navBox!.width + 1);
+    }
+  });
+
+  test('General with White replaces background corners and loads detector only on use from this site', async ({
+    page,
+    baseURL,
+  }) => {
+    const origin = new URL(baseURL!).origin;
+    const requests: string[] = [];
+    const external: string[] = [];
+    page.on('request', (request) => {
+      const url = request.url();
+      requests.push(url);
+      if (!url.startsWith('data:') && new URL(url).origin !== origin) external.push(url);
+    });
+
+    await page.goto('#/id-photo');
+    await page.getByLabel('Document').selectOption('general');
+
+    // Draw a synthetic head-and-shoulders portrait on a green background.
+    const portraitBase64 = await page.evaluate(async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 700;
+      canvas.height = 900;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#3a7a4a';
+      ctx.fillRect(0, 0, 700, 900);
+      const oval = (x: number, y: number, w: number, h: number, colour: string) => {
+        ctx.fillStyle = colour;
+        ctx.beginPath();
+        ctx.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      oval(350, 918, 220, 260, '#234577');
+      oval(350, 618, 102, 153, '#d89467');
+      oval(350, 330, 219, 273, '#382621');
+      oval(350, 390, 198, 255, '#efb589');
+      oval(278, 360, 20, 14, '#262320');
+      oval(422, 360, 20, 14, '#262320');
+      oval(350, 522, 54, 12, '#a45a52');
+      const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), 'image/png'));
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
+      return btoa(bin);
+    });
+
+    await chooseFiles(page, [pngFile('studio.png', Buffer.from(portraitBase64, 'base64'))]);
+    await expect(page.getByRole('button', { name: 'White' })).toBeVisible();
+
+    // Detector must not be fetched until a background colour is chosen.
+    expect(requests.some((u) => u.includes('modnet.onnx') || u.includes('onnxruntime'))).toBe(false);
+
+    await page.getByRole('button', { name: 'White' }).click();
+    const download = await downloadFrom(page, /Download JPG/i);
+    expect(download.suggestedFilename()).toBe('studio-id-photo.jpg');
+    const bytes = await readDownload(download);
+
+    expect(requests.some((u) => u.includes('modnet.onnx'))).toBe(true);
+    expect(external).toEqual([]);
+
+    // Check that all four corners are now white rather than the original green.
+    const corners = await page.evaluate(async (base64) => {
+      const response = await fetch(`data:image/jpeg;base64,${base64}`);
+      const bitmap = await createImageBitmap(await response.blob());
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(bitmap, 0, 0);
+      return [
+        [8, 8],
+        [bitmap.width - 9, 8],
+        [8, bitmap.height - 9],
+        [bitmap.width - 9, bitmap.height - 9],
+      ].map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)]);
+    }, bytes.toString('base64'));
+
+    for (const [r, g, b] of corners) {
+      expect(r).toBeGreaterThan(240);
+      expect(g).toBeGreaterThan(240);
+      expect(b).toBeGreaterThan(240);
+    }
+
+    // Painting with Keep/Remove updates the preview canvas before mouseup.
+    await page.getByRole('button', { name: 'Remove' }).click();
+    const frame = page.locator('.id-photo-frame');
+    await frame.scrollIntoViewIfNeeded();
+    const box = await frame.boundingBox();
+    expect(box).not.toBeNull();
+
+    const sampleCenterPixel = () =>
+      page.evaluate(() => {
+        const canvas = document.querySelector('.id-photo-canvas') as HTMLCanvasElement;
+        const ctx = canvas.getContext('2d')!;
+        const x = Math.floor(canvas.width / 2);
+        const y = Math.floor(canvas.height * 0.45);
+        return [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)];
+      });
+
+    const beforePaint = await sampleCenterPixel();
+    const cx = box!.x + box!.width / 2;
+    const cy = box!.y + box!.height * 0.45;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + 12, cy + 4);
+    // Allow one animation frame while the mouse button is STILL held down.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const duringPaint = await sampleCenterPixel();
+    await page.mouse.up();
+
+    // The painted centre pixel should have shifted to white before mouseup.
+    expect(duringPaint[0]).toBeGreaterThan(240);
+    expect(duringPaint[1]).toBeGreaterThan(240);
+    expect(duringPaint[2]).toBeGreaterThan(240);
+    expect(duringPaint).not.toEqual(beforePaint);
   });
 });

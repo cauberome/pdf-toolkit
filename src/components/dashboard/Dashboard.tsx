@@ -1,5 +1,5 @@
 import React from 'react';
-import { Layers, FileEdit, Scissors, Image as ImageIcon, ArrowRight, ShieldCheck, Zap, Sparkles, Minimize2, Crop, FilePlus2 } from 'lucide-react';
+import { Layers, FileEdit, Scissors, Image as ImageIcon, ArrowRight, ShieldCheck, Zap, Sparkles, Minimize2, Crop, FilePlus2, Camera } from 'lucide-react';
 
 interface DashboardProps {
   onNavigate: (route: string) => void;
@@ -69,6 +69,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       badge: '3 Sources',
       badgeColor: 'badge-emerald',
       accentColor: '#14b8a6',
+    },
+    {
+      id: 'id-photo',
+      title: 'ID Photo',
+      description: 'Crop a photo to passport or ID proportions and check its background locally.',
+      icon: Camera,
+      badge: 'Passport & ID',
+      badgeColor: 'badge-cyan',
+      accentColor: '#0ea5e9',
     },
   ];
 

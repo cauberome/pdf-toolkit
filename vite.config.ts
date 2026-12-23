@@ -81,7 +81,7 @@ export default defineConfig({
   optimizeDeps: {
     // The decoder is named because only a worker imports it: discovering it on
     // first use would make the dev server reload the page.
-    include: ['pdfjs-dist', 'libheif-js/libheif-wasm/libheif-bundle.mjs'],
+    include: ['pdfjs-dist', 'libheif-js/libheif-wasm/libheif-bundle.mjs', 'onnxruntime-web/wasm'],
   },
   build: {
     target: 'esnext',

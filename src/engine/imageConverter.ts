@@ -63,6 +63,7 @@ export async function encodeCanvas(
   canvas: HTMLCanvasElement,
   format: ImageFileFormat,
   fileName: string,
+  quality = LOSSY_QUALITY,
 ): Promise<Blob> {
   const type = `image/${format}`;
   if (format === 'jpeg') {
@@ -75,7 +76,7 @@ export async function encodeCanvas(
     }
   }
   const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, type, LOSSY_QUALITY),
+    canvas.toBlob(resolve, type, quality),
   );
   canvas.width = 0;
   canvas.height = 0;

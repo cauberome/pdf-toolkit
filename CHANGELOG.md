@@ -8,6 +8,18 @@ The format follows Keep a Changelog, and this project uses semantic versioning.
 
 ### Added
 
+- **ID Photo** workspace (`#/id-photo`) to crop JPG, PNG, WebP, or HEIC photos
+  to Taiwan passport/ID card, Vietnam passport, Europe 35 × 45 mm, or custom
+  (10–200 mm) proportions under a head-height guide, with advisory background
+  checks, source links and check dates, no-enlargement JPG export recording DPI
+  without EXIF, and an explanation-only entry for Canada passport photos. Where
+  not banned (General, plus Vietnam and Europe with a check-first warning), a
+  local single-threaded MODNet person detector (`onnxruntime-web`, ~20 MB
+  downloaded from this site on first use) replaces the background with White,
+  Light grey, Blue, or a custom colour, with a Keep/Remove brush and 20-step
+  undo. Taiwan documents keep background editing off and restore the original
+  background if switched to. The workspace always notes that it cannot guarantee
+  acceptance.
 - iPhone photos (HEIC) are accepted in Images to PDF and Add Pages. They come
   out upright, with their Display P3 colours converted to sRGB. The decoder
   (`libheif-js`, LGPL-3.0) runs in a worker and is downloaded from this site

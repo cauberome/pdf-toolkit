@@ -300,6 +300,158 @@ test('draws Chinese text that depends on a predefined character map', async ({ p
   expect(new Set(dark).size).toBeGreaterThan(1);
 });
 
+test('local person detector on a 12 MP drawing', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', request => requests.push(request.url()));
+  const result = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 4000;
+    canvas.height = 3000;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#eee';
+    ctx.fillRect(0, 0, 4000, 3000);
+    ctx.translate(750, 650);
+    ctx.scale(.625, .625);
+    function oval(x: number, y: number, w: number, h: number, colour: string) {
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      ctx.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const shadow = ctx.createLinearGradient(x - w, y, x + w, y);
+      shadow.addColorStop(0, '#0001');
+      shadow.addColorStop(.4, '#0000');
+      shadow.addColorStop(1, '#0006');
+      ctx.fillStyle = shadow;
+      ctx.fill();
+    }
+    oval(2000, 3800, 1500, 1600, '#234577');
+    oval(2000, 2060, 340, 510, '#d89467');
+    oval(2000, 1100, 730, 910, '#382621');
+    for (const x of [1360, 2640]) oval(x, 1300, 104, 190, '#d89467');
+    oval(2000, 1300, 660, 850, '#efb589');
+    oval(1900, 470, 525, 174, '#382621');
+    for (const x of [1760, 2240]) {
+      oval(x, 1030, 155, 32, '#50352a');
+      oval(x, 1160, 115, 48, '#fffbea');
+      oval(x, 1160, 48, 48, '#382621');
+      oval(x - 12, 1140, 10, 10, '#ffffff');
+    }
+    oval(2000, 1400, 75, 160, '#e3a57c');
+    oval(2000, 1510, 100, 40, '#c48762');
+    oval(2000, 1740, 180, 40, '#a45a52');
+    // Crown at 769 and chin at 1994 span about 45 mm of the 60 mm frame.
+    const crops = [{ x: 0, y: 0, width: 4000, height: 3000 },
+      { x: 1271, y: 650, width: 1458, height: 1875 },
+      { x: 1450, y: 660, width: 1100, height: 1650 }];
+    const before = ctx.getImageData(0, 0, 4000, 3000);
+    // Deterministic grain on the portrait to approximate camera texture.
+    let seed = 123;
+    for (let i = 0; i < before.data.length; i += 4) {
+      if (before.data[i] === 238 && before.data[i + 1] === 238) continue;
+      seed = Math.imul(1664525, seed) + 1013904223 | 0;
+      const noise = (seed >>> 27) - 16;
+      for (let c = 0; c < 3; c++) before.data[i + c] += noise;
+    }
+    ctx.putImageData(before, 0, 0);
+    const masks = [];
+    for (const crop of crops) {
+      const { width, height, alpha } = await window.engineApi!.personClient.findPerson(canvas, crop, 'drawing.png');
+      let lost = 0;
+      for (let y = 0; y < height; y++) {
+        const sy = crop.y + (y + .5) * crop.height / height;
+        for (let x = 0; x < width; x++) {
+          const sx = crop.x + (x + .5) * crop.width / width;
+          const face = crop.width === 4000
+            ? Math.abs(sx - 2000) < 160 && sy > 1200 && sy < 1650
+            : x >= Math.floor(width * .4) && x < width * .6 && y >= Math.floor(height * .35) && y < height * .6;
+          const torso = sy > 2450 && sy < 2850 && Math.abs(sx - 2000) < 350;
+          if ((face || torso) && alpha[y * width + x] < 230) lost++;
+        }
+      }
+      masks.push({ lost, width, height, length: alpha.length, crop });
+    }
+    const after = ctx.getImageData(0, 0, 4000, 3000);
+    if (after.data.some((value, i) => before.data[i] !== value)) throw new Error('Source changed');
+    return masks;
+  });
+  expect(requests.some(url => url.includes('modnet.onnx'))).toBe(true);
+  for (const url of requests) expect(new URL(url).origin).toBe(new URL(page.url()).origin);
+  for (const { width, height, length, crop, lost } of result) {
+    expect(lost, `Subject coverage for ${crop.width} x ${crop.height}`).toBe(0);
+    expect(Math.min(width, height)).toBe(512);
+    expect(length).toBe(width * height);
+    expect(Math.abs(height - width * crop.height / crop.width)).toBeLessThanOrEqual(1);
+  }
+});
+
+test('ID photos preserve crop pixels, record DPI and flatten transparent PNGs on white', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { idPhoto, presets } = window.engineApi!;
+    const preset = presets[0];
+    const canvas = document.createElement('canvas');
+    canvas.width = 700;
+    canvas.height = 900;
+    const png = await new Promise<Blob>(resolve => canvas.toBlob(blob => resolve(blob!)));
+    const source = await idPhoto.loadIdPhoto(new File([png], 'clear.png', { type: 'image/png' }));
+    const frame = source.getContext('2d')!.getImageData(0, 0, 700, 900);
+    const request = { preset, size: preset.size, source, fileName: 'clear.png' };
+    const crop = { x: 0, y: 0, width: 700, height: 900 };
+    const encode = async (width: number, height: number) => {
+      const { data, warnings } = await idPhoto.renderIdPhoto({ ...request, crop: { ...crop, width, height } });
+      const image = await createImageBitmap(new Blob([data], { type: 'image/jpeg' }));
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      const view = new DataView(data.buffer, data.byteOffset, data.length);
+      return { width: image.width, height: image.height, warnings,
+        dpi: [data[13], view.getUint16(14), view.getUint16(16)],
+        exif: new TextDecoder().decode(data).includes('Exif'),
+        corner: [...ctx.getImageData(0, 0, 1, 1).data] };
+    };
+    const mask = { width: 1, height: 1, alpha: new Uint8ClampedArray(1), crop };
+    const banned = await idPhoto.renderIdPhoto({ ...request, crop, background: { colour: '#ffffff', mask } })
+      .then(() => 'allowed', error => error.code);
+    return { banned, issues: idPhoto.checkBackground(frame, 'white'), full: await encode(700, 900),
+      small: await encode(200, 257) };
+  });
+  expect(result.banned).toBe('BACKGROUND_EDIT_BANNED');
+  expect(result.issues).toEqual([]);
+  expect(result.full).toEqual({ width: 700, height: 900, warnings: [], dpi: [1, 508, 508],
+    exif: false, corner: [255, 255, 255, 255] });
+  expect(result.small).toMatchObject({ width: 200, height: 257,
+    warnings: [{ kind: 'too-few-pixels', width: 200, height: 257, minWidth: 413, minHeight: 531 }] });
+});
+
+test('12 MP background export keeps the subject and the original canvas', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { presets, idPhoto } = window.engineApi!;
+    const source = document.createElement('canvas');
+    const width = source.width = 3000;
+    const height = source.height = 4000;
+    const ctx = source.getContext('2d')!;
+    ctx.fillStyle = '#00ff00';
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(1000, 0, 1000, height);
+    const crop = { x: 0, y: 0, width, height };
+    const alpha = new Uint8ClampedArray(600).fill(255, 200, 400);
+    const mask = { crop, width: 600, height: 1, alpha };
+    const start = performance.now();
+    const { data } = await idPhoto.renderIdPhoto({
+      preset: presets[4], size: { width: 30, height: 40 }, crop, source, fileName: 'test.png',
+      background: { colour: '#ffffff', mask },
+    });
+    const ms = performance.now() - start;
+    const image = await createImageBitmap(new Blob([data], { type: 'image/jpeg' }));
+    const sample = document.createElement('canvas').getContext('2d')!;
+    sample.drawImage(image, 0, 2048, width, 1, 0, 0, 3, 1);
+    return { ms, original: [...ctx.getImageData(0, 0, 1, 1).data],
+      row: [...sample.getImageData(0, 0, 3, 1).data] };
+  });
+  test.info().annotations.push({ type: '12 MP export', description: String(result.ms) });
+  expect(result.original).toEqual([0,255,0,255]);
+  expect(result.row).toEqual([255,255,255,255, 0,0,0,255, 255,255,255,255]);
+});
+
 test.describe('photo orientation', () => {
   const cases = [1, 2, 3, 4, 5, 6, 7, 8].map((orientation) => ({ orientation, padded: false }));
   cases.push({ orientation: 6, padded: true });

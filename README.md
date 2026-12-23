@@ -20,6 +20,7 @@ performed by JavaScript running in the tab that has the file open.
 | Compress PDF       | `#/compress`  | Automatic quality preset or best-effort target size. Rasterizes pages.           |
 | Crop PDF           | `#/crop`      | Visual top/right/bottom/left margins applied to selected pages or all pages.     |
 | Add Pages          | `#/add-pages` | Insert blank pages, every page of another PDF, or ordered images.                |
+| ID Photo           | `#/id-photo`  | Crop a photo to passport or ID proportions and check its background locally.     |
 
 Routes are hash-based so a direct link works on GitHub Pages without any
 server-side rewrite rules.
@@ -72,6 +73,36 @@ it never enters the initial bundle — someone merging two PDFs never downloads
 it. Like everything else here, the document is generated in the tab: no upload,
 no template fetch, no service.
 
+### ID Photo
+
+The **ID Photo** tool (`#/id-photo`) crops a JPG, PNG, WebP, or HEIC photo to
+passport or ID proportions and checks the background edges against the chosen
+document's rules (Taiwan passport, Taiwan ID card, Vietnam passport, Europe
+35 × 45 mm, and a custom General photo from 10 to 200 mm). Canada passport rules
+require a commercial photographer with no alterations, so that entry explains
+the rule and links to the official page without accepting a photo.
+
+- Every document lists its source links, notes, and the date the rules were
+  checked.
+- Output keeps the photo's own pixels without enlarging them, records DPI in the
+  JPEG header, strips EXIF data, and reports any pixel, DPI, or file-size limit
+  the photo misses.
+- Background checks are advisory and never block downloading.
+- **Background replacement:** available for General photos and (with a warning
+  to confirm edited photos are accepted) for Vietnam passport and Europe
+  35 × 45 mm. Disabled for Taiwan passport and ID card because Taiwan bans
+  edited photos; switching to Taiwan restores the original background. Offers
+  White, Light grey, Blue, or a Custom colour, plus a Keep/Remove touch-up brush
+  with 20-step undo.
+- Person detection uses [MODNet](https://github.com/ZHKKKe/MODNet) (Apache-2.0)
+  via `onnxruntime-web` (MIT) in a single-threaded local worker. About 20 MB is
+  downloaded from this site only when a background colour is first chosen;
+  licences ship at `licenses/MODNet.txt` and `licenses/onnxruntime-web.txt`.
+- **What this tool does not promise:** it helps you meet published rules, but it
+  cannot guarantee that a photo will be accepted by any authority. It does not
+  retouch faces, straighten tilted heads, detect faces automatically, or lay out
+  multi-copy print sheets.
+
 ## Requirements
 
 - Node.js 22 or newer (CI builds on Node 22). The tests open real documents
@@ -112,8 +143,8 @@ dependencies; the lockfile is what CI installs from.
 - PDF for every tool that takes a document. Files are accepted on their byte
   signature (`%PDF` within the first 1024 bytes), not their extension, so a
   renamed file is rejected rather than silently mishandled.
-- JPG, PNG, WebP, and HEIC for Images-to-PDF, Image-to-Image, and Add Pages
-  image insertion, also detected by signature (`PNG`, JPEG SOI, `RIFF`/`WEBP`,
+- JPG, PNG, WebP, and HEIC for Images-to-PDF, Image-to-Image, Add Pages
+  image insertion, and ID Photo, also detected by signature (`PNG`, JPEG SOI, `RIFF`/`WEBP`,
   and the HEIC brands of an `ftyp` box).
 
 **Output**
@@ -124,7 +155,8 @@ dependencies; the lockfile is what CI installs from.
   (300 DPI)**. The resolution is recorded in each file, so a page opens at its
   physical size in programs that read it. A higher setting sharpens text and
   drawings; it cannot add detail to a scan.
-- JPG, PNG, or WebP from Image-to-Image.
+- JPG, PNG, or WebP from Image-to-Image, and JPG (`<source>-id-photo.jpg`) from
+  ID Photo.
 - DOCX and UTF-8 Markdown from PDF-to-Word/Markdown, singly or as a pair in one
   ZIP. The Markdown is GitHub-flavored, with `<!-- Page n -->` boundaries.
 - ZIP whenever an operation produces two or more files. A single generated file

@@ -94,7 +94,7 @@ button {
 
 .main-content {
   flex: 1;
-  padding: 2rem 0 4rem;
+  padding: 2rem 1.25rem 4rem;
 }
 
 /* Button Component Styles */

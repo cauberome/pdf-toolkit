@@ -33,6 +33,10 @@ function pad(value: number, total: number, minDigits: number): string {
   return String(value).padStart(width, '0');
 }
 
+export function idPhotoFilename(sourceName: string): string {
+  return `${safeBase(sourceName)}-id-photo.jpg`;
+}
+
 export function editedFilename(sourceName: string): string {
   return `${safeBase(sourceName)}-edited.pdf`;
 }

@@ -13,6 +13,9 @@ import type * as renderer from '../../src/engine/pdfRenderer';
 import type * as errors from '../../src/engine/errors';
 
 export type EngineApi = {
+  presets: typeof import('../../src/engine/idPhotoPresets').ID_PHOTO_PRESETS;
+  idPhoto: typeof import('../../src/engine/idPhoto');
+  personClient: typeof import('../../src/engine/personClient');
   advanced: typeof advanced;
   core: typeof core;
   renderer: typeof renderer;

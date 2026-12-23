@@ -1,0 +1,447 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { CropRect, CropView, headGuide } from '../../engine/idPhoto';
+import type { IdPhotoPreset, SizeMm } from '../../engine/idPhotoPresets';
+import type { PersonMask } from '../../engine/personClient';
+import { BrushStroke, paintMask, replaceBackground } from '../../engine/personMask';
+import type { BrushToolMode } from './IdPhotoBackground';
+
+interface IdPhotoFrameProps {
+  source: HTMLCanvasElement;
+  preset: IdPhotoPreset;
+  size: SizeMm;
+  view: CropView;
+  crop: CropRect;
+  onViewChange: (next: CropView) => void;
+  background?: { colour: string; mask: PersonMask } | null;
+  brushMode?: BrushToolMode;
+  brushRadius?: number;
+  onPaintStroke?: (stroke: BrushStroke) => void;
+}
+
+function clamp(n: number, min: number, max: number): number {
+  return Math.max(min, Math.min(n, max));
+}
+
+function clampCentre(
+  centreX: number,
+  centreY: number,
+  source: { width: number; height: number },
+  crop: CropRect,
+): { centreX: number; centreY: number } {
+  const halfW = crop.width / (2 * source.width);
+  const halfH = crop.height / (2 * source.height);
+  return {
+    centreX: clamp(centreX, halfW, 1 - halfW),
+    centreY: clamp(centreY, halfH, 1 - halfH),
+  };
+}
+
+/**
+ * Interactive crop frame for ID photos. Renders the cropped preview on a canvas
+ * and draws the head height guide as an SVG overlay so guides never enter the
+ * exported file.
+ */
+export const IdPhotoFrame: React.FC<IdPhotoFrameProps> = ({
+  source,
+  preset,
+  size,
+  view,
+  crop,
+  onViewChange,
+  background = null,
+  brushMode = 'move',
+  brushRadius = 16,
+  onPaintStroke,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startView: CropView;
+  } | null>(null);
+  const strokeRef = useRef<{
+    pointerId: number;
+    mode: 'keep' | 'remove';
+    points: { x: number; y: number }[];
+    liveMask: PersonMask;
+    pendingFrom: number;
+  } | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const [cursor, setCursor] = useState<{ x: number; y: number; diameter: number } | null>(null);
+
+  const isPainting = Boolean(background && (brushMode === 'keep' || brushMode === 'remove'));
+
+  const MAX_FRAME_WIDTH = 320;
+  const MAX_FRAME_HEIGHT = 480;
+  const previewScale = Math.min(MAX_FRAME_WIDTH / size.width, MAX_FRAME_HEIGHT / size.height);
+  const previewWidth = Math.max(1, Math.round(size.width * previewScale));
+  const previewHeight = Math.max(1, Math.round(size.height * previewScale));
+
+  const actualCentreX = (crop.x + crop.width / 2) / source.width;
+  const actualCentreY = (crop.y + crop.height / 2) / source.height;
+
+  const drawPreview = useCallback(
+    (activeMask: PersonMask | null, colour: string | null) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      canvas.width = previewWidth;
+      canvas.height = previewHeight;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, previewWidth, previewHeight);
+      ctx.drawImage(
+        source,
+        crop.x,
+        crop.y,
+        crop.width,
+        crop.height,
+        0,
+        0,
+        previewWidth,
+        previewHeight,
+      );
+      if (activeMask && colour) {
+        const pixels = ctx.getImageData(0, 0, previewWidth, previewHeight);
+        replaceBackground(pixels, activeMask, colour);
+        ctx.putImageData(pixels, 0, 0);
+      }
+    },
+    [source, crop, previewWidth, previewHeight],
+  );
+
+  useEffect(() => {
+    drawPreview(background?.mask ?? null, background?.colour ?? null);
+  }, [drawPreview, background]);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  const guide = headGuide(preset, size);
+  const crownTopPct = guide.crownHighest * 100;
+  const crownBottomPct = guide.crownLowest * 100;
+  const chinPct = guide.chin * 100;
+  const headTopPct = (crownTopPct + crownBottomPct) / 2;
+  const headCenterY = (headTopPct + chinPct) / 2;
+  const headRadiusY = Math.max(4, (chinPct - headTopPct) / 2);
+  const headRadiusX = Math.min(34, headRadiusY * 0.72 * (size.height / size.width));
+
+  const toMaskPoint = (event: React.PointerEvent<HTMLDivElement>): { x: number; y: number } | null => {
+    if (!background) return null;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    return {
+      x: clamp(((event.clientX - rect.left) / rect.width) * background.mask.width, 0, background.mask.width - 1),
+      y: clamp(((event.clientY - rect.top) / rect.height) * background.mask.height, 0, background.mask.height - 1),
+    };
+  };
+
+  const updateCursor = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!isPainting || !background) {
+      if (cursor !== null) setCursor(null);
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const diameter = Math.max(6, (brushRadius * 2 * rect.width) / background.mask.width);
+    setCursor({
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
+      diameter,
+    });
+  };
+
+  const flushLiveStroke = () => {
+    rafRef.current = null;
+    const stroke = strokeRef.current;
+    if (!stroke || !background) return;
+    if (stroke.pendingFrom >= stroke.points.length) return;
+    const startIdx = Math.max(0, stroke.pendingFrom - 1);
+    const segment = stroke.points.slice(startIdx);
+    stroke.pendingFrom = stroke.points.length;
+    stroke.liveMask = paintMask(stroke.liveMask, {
+      points: segment,
+      radius: brushRadius,
+      mode: stroke.mode,
+    });
+    drawPreview(stroke.liveMask, background.colour);
+  };
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
+    event.currentTarget.focus();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    updateCursor(event);
+
+    if (isPainting && background && (brushMode === 'keep' || brushMode === 'remove')) {
+      const pt = toMaskPoint(event);
+      if (pt) {
+        const liveMask = paintMask(background.mask, {
+          points: [pt],
+          radius: brushRadius,
+          mode: brushMode,
+        });
+        strokeRef.current = {
+          pointerId: event.pointerId,
+          mode: brushMode,
+          points: [pt],
+          liveMask,
+          pendingFrom: 1,
+        };
+        drawPreview(liveMask, background.colour);
+      }
+      return;
+    }
+
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startView: { ...view, centreX: actualCentreX, centreY: actualCentreY },
+    };
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    updateCursor(event);
+
+    const stroke = strokeRef.current;
+    if (stroke && stroke.pointerId === event.pointerId) {
+      const pt = toMaskPoint(event);
+      if (pt) {
+        stroke.points.push(pt);
+        if (rafRef.current === null) {
+          rafRef.current = requestAnimationFrame(flushLiveStroke);
+        }
+      }
+      return;
+    }
+
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    const deltaX = -(dx / rect.width) * (crop.width / source.width);
+    const deltaY = -(dy / rect.height) * (crop.height / source.height);
+    const clamped = clampCentre(
+      drag.startView.centreX + deltaX,
+      drag.startView.centreY + deltaY,
+      source,
+      crop,
+    );
+    onViewChange({ ...drag.startView, ...clamped });
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const stroke = strokeRef.current;
+    if (stroke && stroke.pointerId === event.pointerId) {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      strokeRef.current = null;
+      if (stroke.points.length > 0 && onPaintStroke) {
+        onPaintStroke({ points: stroke.points, radius: brushRadius, mode: stroke.mode });
+      }
+      return;
+    }
+    if (dragRef.current?.pointerId === event.pointerId) {
+      dragRef.current = null;
+    }
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const stepFraction = event.shiftKey ? 0.05 : 0.01;
+    const stepX = (stepFraction * crop.width) / source.width;
+    const stepY = (stepFraction * crop.height) / source.height;
+
+    let nextX = actualCentreX;
+    let nextY = actualCentreY;
+
+    switch (event.key) {
+      case 'ArrowLeft':
+        nextX -= stepX;
+        break;
+      case 'ArrowRight':
+        nextX += stepX;
+        break;
+      case 'ArrowUp':
+        nextY -= stepY;
+        break;
+      case 'ArrowDown':
+        nextY += stepY;
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+    const clamped = clampCentre(nextX, nextY, source, crop);
+    onViewChange({ ...view, ...clamped });
+  };
+
+  const frameAriaLabel = isPainting
+    ? 'Photo crop frame. Drag to paint the background mask, or use arrow keys to position the photo.'
+    : 'Photo crop frame. Drag or use arrow keys to position the photo; hold Shift for larger steps.';
+
+  return (
+    <div
+      className={`id-photo-frame ${isPainting ? 'painting' : ''}`}
+      style={{ maxWidth: `${previewWidth}px`, aspectRatio: `${size.width} / ${size.height}` }}
+      role="application"
+      tabIndex={0}
+      aria-label={frameAriaLabel}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      onPointerLeave={() => setCursor(null)}
+      onKeyDown={handleKeyDown}
+    >
+      <canvas ref={canvasRef} className="id-photo-canvas" />
+
+      <svg
+        className="id-photo-guide"
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <rect
+          x="0"
+          y={crownTopPct}
+          width="100"
+          height={Math.max(0.5, crownBottomPct - crownTopPct)}
+          fill="rgba(6, 182, 212, 0.14)"
+        />
+        <line
+          x1="0"
+          y1={crownTopPct}
+          x2="100"
+          y2={crownTopPct}
+          stroke="#22d3ee"
+          strokeWidth="0.6"
+          strokeDasharray="3 2"
+        />
+        <line
+          x1="0"
+          y1={crownBottomPct}
+          x2="100"
+          y2={crownBottomPct}
+          stroke="#22d3ee"
+          strokeWidth="0.6"
+          strokeDasharray="3 2"
+        />
+        <line
+          x1="0"
+          y1={chinPct}
+          x2="100"
+          y2={chinPct}
+          stroke="#fbbf24"
+          strokeWidth="0.6"
+          strokeDasharray="3 2"
+        />
+        <ellipse
+          cx="50"
+          cy={headCenterY}
+          rx={headRadiusX}
+          ry={headRadiusY}
+          fill="none"
+          stroke="rgba(255, 255, 255, 0.8)"
+          strokeWidth="0.7"
+          strokeDasharray="2.5 2"
+        />
+      </svg>
+
+      {isPainting && cursor && (
+        <div
+          className="brush-cursor"
+          aria-hidden="true"
+          style={{
+            left: `${cursor.x}px`,
+            top: `${cursor.y}px`,
+            width: `${cursor.diameter}px`,
+            height: `${cursor.diameter}px`,
+          }}
+        />
+      )}
+
+      <span className="guide-label guide-label-crown" style={{ top: `${crownTopPct}%` }} aria-hidden="true">
+        Crown
+      </span>
+      <span className="guide-label guide-label-chin" style={{ top: `${chinPct}%` }} aria-hidden="true">
+        Chin
+      </span>
+
+      <style>{`
+        .id-photo-frame {
+          position: relative;
+          width: 100%;
+          max-width: 320px;
+          margin: 0 auto;
+          border-radius: var(--radius-md);
+          overflow: hidden;
+          border: 2px solid var(--border-medium);
+          background: #ffffff;
+          cursor: grab;
+          touch-action: none;
+          user-select: none;
+          outline: none;
+        }
+        .id-photo-frame:active {
+          cursor: grabbing;
+        }
+        .id-photo-frame.painting,
+        .id-photo-frame.painting:active {
+          cursor: crosshair;
+        }
+        .id-photo-frame:focus-visible {
+          border-color: var(--accent-cyan);
+          box-shadow: var(--shadow-glow-cyan);
+        }
+        .id-photo-canvas {
+          display: block;
+          width: 100%;
+          height: 100%;
+        }
+        .id-photo-guide {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          pointer-events: none;
+        }
+        .brush-cursor {
+          position: absolute;
+          transform: translate(-50%, -50%);
+          border-radius: 999px;
+          border: 2px solid #22d3ee;
+          box-shadow: 0 0 0 1px rgba(9, 13, 22, 0.7);
+          pointer-events: none;
+        }
+        .guide-label {
+          position: absolute;
+          right: 6px;
+          transform: translateY(-50%);
+          font-size: 0.68rem;
+          font-weight: 700;
+          letter-spacing: 0.03em;
+          padding: 0.1rem 0.35rem;
+          border-radius: 4px;
+          background: rgba(9, 13, 22, 0.72);
+          pointer-events: none;
+        }
+        .guide-label-crown {
+          color: #67e8f9;
+        }
+        .guide-label-chin {
+          color: #fde68a;
+        }
+      `}</style>
+    </div>
+  );
+};
