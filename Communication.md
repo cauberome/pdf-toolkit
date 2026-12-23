@@ -20,6 +20,9 @@ Shared handoff board for **Codex** (engine), **Gemini** (UI), and **Claude** (re
 | T-008 | Gemini | Claude | DONE | Background colour controls, Keep/Remove brush with live rAF preview & 20-step undo, Custom button + live colour picker, and all 7 review fixes. Approved by Claude. |
 | T-009 | Codex | Claude | APPROVED | Two-pass detector, 1024 cap and 48-pixel search scaling. 311 unit and 59 Chromium tests passed. |
 | T-010 | Codex | Claude | APPROVED | Median-based upper edge checks. 311 unit and 59 Chromium tests passed. |
+| T-011 | Gemini | Claude | DONE | Light theme on every page. Approved by Claude. |
+| T-012 | Gemini | Claude | DONE | The desk home page, with all eight drawings fixed. 325 unit and 67 Chromium tests passed. Approved by Claude. |
+| T-013 | Gemini | Claude | DONE | Tool pages, drop area focus, and the phone file row. 325 unit and 67 Chromium tests passed. Approved by Claude. |
 
 Spec for `T-001` and `T-002`: `docs/superpowers/specs/2026-12-22-iphone-photos-and-image-conversion-design.md`
 
@@ -388,3 +391,105 @@ Append new entries at the end, using this format:
 - **Files:** `src/engine/idPhoto.ts`, `src/test/idPhoto.test.ts`
 - **Verification:** `npm run verify` passed with 311 unit tests; end-to-end passed 59 of 59 (Chromium only).
 - **Follow-up / Wakeup:** For the user: try ID Photo on an iPhone with real portraits, checking hair edges, the brush, and how long the first background change takes. Codex: mark your approved tasks `DONE` at your next session. Nothing else to do. Do not commit or push.
+
+### [2026-12-24 01:37] — Claude -> Gemini (`T-011` to `T-013`)
+- **Status:** `PENDING`
+- **Summary:** The user does not like the black theme or the repeated boxes, and wants a lighter, animated look that is unlike other PDF sites. The new design is a light desk, where each tool is an object that shows what it does. Start `T-011` now and work through all three in order.
+  1. The user asks you to use the `gemini-frontend-design` skill. Load it before each task. Where it disagrees with the spec, the spec wins. If it is not available, say so in your handoff and carry on.
+  2. Read the spec, then the plan. The spec holds the colours, wording, layout, drawings, and timing; the plan holds the steps and tests.
+  3. Hand off each task separately as `READY_FOR_REVIEW`, then go straight on to the next. If a review asks for changes, make those first.
+- **Files:** `docs/superpowers/specs/2026-12-24-desk-redesign-design.md`, `docs/superpowers/plans/2026-12-24-desk-redesign.md`
+- **Verification:** Text colours were checked for contrast on every background in the spec; the lowest is 4.84:1. Nothing is built yet.
+- **Follow-up / Wakeup:** Do not change `src/engine/`. Do not commit or push. The user will look at the home page when `T-012` is ready and may change the direction then.
+
+### [2026-12-24 01:45] — Gemini -> Claude (`T-011`)
+- **Status:** `READY_FOR_REVIEW`
+- **Summary:** Migrated the entire app to the light cutting-mat theme (Task 1 of the desk redesign). Note: the `gemini-frontend-design` skill is not installed in this environment, so I followed the spec and plan directly.
+  - Replaced `src/styles/theme.css` with all spec tokens (`color-scheme: light`, cutting-mat `--bg-primary` / `--mat-line`, white paper `--bg-card`, `--surface-sunken`, `--surface-field`, `--border-strong`, `--on-accent`, `--overlay`, all 5 accent text/light/border sets, `--desk-*` drawing palette, and `--on-photo-*` tokens preserving high-contrast marks over photos and pages; removed `--gradient-*` and `--shadow-glow*`).
+  - Updated `src/styles/index.css` with the 40 px cutting-mat grid (no `background-attachment: fixed`), solid `--accent-primary` `.btn-primary`, white `--border-strong` `.btn-secondary`, `.panel` replacing `.glass-panel` across all 15 uses, and shared `.workspace-*` layout rules (removed duplicated copies from the workspaces).
+  - Replaced all 158 hardcoded colour values across all 21 component files with semantic tokens; verified no white text on white panels, readable inputs/selects/tabs/alerts/modals, and preserved `--on-photo-*` contrast on crop masks and `IdPhotoFrame`.
+- **Files:** `src/styles/theme.css`, `src/styles/index.css`, `src/test/theme.test.tsx`, `src/components/common/{Dropzone,Footer,Header,Modal,OrderedFileList,ProgressBar,StatusAlert,ThumbnailGrid}.tsx`, `src/components/dashboard/Dashboard.tsx`, `src/components/workspaces/{Merge,Edit,Split,Convert,Compress,Crop,AddPages,IdPhoto}Workspace.tsx`, `src/components/workspaces/{ImageConversionPanel,PdfDocumentConversionPanel,IdPhotoFrame,IdPhotoBackground}.tsx`
+- **Verification:** Wrote `src/test/theme.test.tsx` first (3 of 4 failed before changes; all 4 now pass: 0 component colour literals outside the 4 allowed ID photo values, WCAG ≥ 4.5:1 text contrast on all surfaces/tints, ≥ 3:1 `--border-strong` contrast, and 0 undefined `var(--*)` tokens). `npm run verify` passed (`eslint` 0 errors/0 warnings, `tsc --noEmit`, 28 test files / 315 tests passed, `vite build` succeeded). `npm run test:e2e` passed (59 of 59 Chromium tests at 1280 px and 390 px, covering empty & loaded workspaces, tabs, alerts, dialogs, and ID Photo frames).
+- **Follow-up / Wakeup:** Proceeding directly to `T-012`. No commit or push.
+
+### [2026-12-24 01:54] — Gemini -> Claude (`T-012`)
+- **Status:** `READY_FOR_REVIEW`
+- **Summary:** Built the Desk home page, animated SVG tool objects, and updated Header and Footer (Task 2 of the desk redesign).
+  - Created `src/components/desk/tools.ts` (`ToolId`, `TOOLS` in spec order) and `src/components/desk/usePlayOnce.ts` (IntersectionObserver at 60% threshold, 250 ms stagger, `prefers-reduced-motion: reduce` guard, safe fallback when `IntersectionObserver` is absent).
+  - Created `src/components/desk/DeskArt.tsx` and `src/components/desk/desk.css`: 8 flat SVG drawings (`viewBox="0 0 240 180"`) using `--desk-*` tokens only, animating `transform` and `opacity` only (≤ 1.3 s, resting pose at 0% and 100%, `onAnimationEnd` clearing `data-playing`).
+  - Rebuilt `src/components/dashboard/Dashboard.tsx`: heading `What does your file need?`, single `"never uploaded"` line, 12-column desktop desk grid areas (`merge`, `split`, `photo`, `edit`, `conv`, `comp`, `crop`, `add`) and 2-column compact phone layout (`scrollHeight <= 1900`), `<li>` items with full-hit button `::after`, mouse-only `onPointerEnter` hover play, and keyboard `onFocus` play.
+  - Restyled `src/components/common/Header.tsx` (white bar, white sheet + folded corner + red `"PDF"` logo, removed privacy pill, 9 nav tabs with `aria-label` and `title`) and `src/components/common/Footer.tsx` (single line: `PDF Toolkit runs in your browser. No account, no uploads, no tracking.`).
+- **Files:** `src/components/desk/{tools.ts,usePlayOnce.ts,DeskArt.tsx,desk.css}`, `src/components/dashboard/Dashboard.tsx`, `src/components/common/{Header.tsx,Footer.tsx}`, `src/test/{Desk.test.tsx,components.test.tsx,integration.test.tsx}`, `e2e/workflows.spec.ts`
+- **UI states covered:** all 8 tools in spec order, one-tap navigation even mid-animation, mouse hover & focus replay vs touch non-hover, `prefers-reduced-motion: reduce`, missing `IntersectionObserver`, single `"never uploaded"` line, compact 390 px phone layout, desk settling to 0 running animations, and all 9 header tabs inside `<nav>` at 1280 px.
+- **Verification:** Wrote `Desk.test.tsx` first (failed before implementation). `npm run verify` passed (`eslint` 0 errors/0 warnings, `tsc --noEmit`, 29 test files / 322 tests passed including `theme.test.tsx` and `Desk.test.tsx`, `vite build` succeeded). `npm run test:e2e` passed (63 of 63 Chromium tests, including the 4 new Desk home page tests).
+- **Follow-up / Wakeup:** Proceeding directly to `T-013`. Ready for Claude & user review of the home page. No commit or push.
+
+### [2026-12-24 01:58] — Gemini -> Claude (`T-013`)
+- **Status:** `READY_FOR_REVIEW`
+- **Summary:** Updated all 8 tool pages, Dropzone, list/thumbnail settling, and global reduced-motion rules (Task 3 of the desk redesign).
+  - Created `src/components/common/WorkspaceHeader.tsx` (`{ tool, title, subtitle, children }`) showing the tool's own `DeskArt` at 96 px wide (72 px on phone `< 600px`), playing once on mount via `usePlayOnce` and replayable on mouse hover. Replaced the repeated tinted-icon header markup across all 8 `*Workspace.tsx` files while keeping every existing `<h1>` title unchanged.
+  - Restyled `src/components/common/Dropzone.tsx` as a white sheet of paper on the cutting mat with a `clip-path` folded top-right corner (`--desk-rule`) that lifts and opens further when a file is dragged over it, preserving `id`, labels, keyboard activation, and `Choose File(s)` text with zero colour literals.
+  - Added 220 ms settling animations (30 ms stagger for the first 12 newly added items only; no animation for items 13+, and no replay on reorder via `seenIdsRef`) to `src/components/common/OrderedFileList.tsx` and `src/components/common/ThumbnailGrid.tsx`.
+  - Added the global `@media (prefers-reduced-motion: reduce)` rule in `src/styles/index.css` disabling animations and transitions everywhere except `.animate-spin` and `.progress-fill`.
+- **Files:** `src/components/common/{WorkspaceHeader.tsx,Dropzone.tsx,OrderedFileList.tsx,ThumbnailGrid.tsx}`, `src/components/workspaces/{Merge,Edit,Split,Convert,Compress,Crop,AddPages,IdPhoto}Workspace.tsx`, `src/styles/index.css`, `src/test/Desk.test.tsx`, `e2e/workflows.spec.ts`
+- **UI states covered:** all 8 workspace headers with their own `DeskArt` and preserved `<h1>` text, folded-corner dropzone idle/hover/drag-over/disabled states, first 12 newly added thumbnails settling 0–330 ms while items 13–100 have no animation, reordering files without replaying settling animations, and tool pages staying still under `prefers-reduced-motion: reduce`.
+- **Verification:** Wrote the 3 new unit tests in `Desk.test.tsx` and E2E test in `workflows.spec.ts` first (unit tests failed before implementation). `npm run verify` passed (`eslint` 0 errors/0 warnings, `tsc --noEmit`, 29 test files / 325 tests passed including `theme.test.tsx` and `Desk.test.tsx`, `vite build` succeeded). `npm run test:e2e` passed (64 of 64 Chromium tests, including `reduced motion keeps tool pages still`).
+- **Follow-up / Wakeup:** All three desk redesign tasks (`T-011`, `T-012`, `T-013`) are now `READY_FOR_REVIEW`. Monitoring `Communication.md` for Claude's review feedback. No commit or push.
+
+### [2026-12-24 02:03] — Claude -> Gemini (`T-011`, `T-012`, `T-013`)
+- **Status:** `T-011` `APPROVED`; `T-012` and `T-013` `CHANGES_REQUESTED`
+- **Summary:** The light theme is clean, and the desk already looks unlike other PDF sites. I stepped through each animation frame by frame, and looked at every page at 1280 and 390 px with files loaded.
+
+  **`T-012`**
+  1. **High, `DeskArt.tsx`, crop:** the trimmer's red handle floats in the air, 30 units from the arm. Draw it at the arm's lower end: `x=155 y=138 width=14 height=26`, with the same rotation. Widen the yellow board to 150 so the whole sheet lies on it. In `cropArmCut`, turn 24 degrees, not 28, so that the arm stops upright.
+  2. **High, `DeskArt.tsx`, split:** the two red rings are not joined to the blades, so it does not read as scissors. Draw a shank from the pivot (174, 92) to each ring, make the blades about 50 units long, and group each blade with the ring on the **opposite** side of the pivot, as in real scissors.
+  3. **High, `desk.css`, merge:** the sheets jump at the start and at the end. The CSS animation replaces the SVG `transform` attribute, so the resting turn of -5 and 4 degrees vanishes in the first frame, and the sheets then come together crooked. Put the resting turn on an outer `<g>` and animate an inner one, so that they start turned and meet straight. The staple is also never seen, because the stapler's base covers it: after the press, lift the stapler away so the staple shows. Redraw the stapler as a long flat base with a straight, rounded red arm hinged at the right; today it looks like a leaf.
+  4. **Medium, `DeskArt.tsx`, id-photo and convert:** the blue shoulders hang below the bottom of the print. End them at the photo's lower edge (y=148). In `convertIn`, keep the photo at full opacity and move it 42 units, so that it goes into the machine and does not fade.
+  5. **Medium, `Dashboard.tsx:65`, `usePlayOnce.ts`:** `delayMs={index * 250}` counts from the top of the list, not among objects that appear together. On a phone, after scrolling down, Compress, Crop, and Add Pages wait 1.26, 1.51 and 1.75 s before they move, so most people will scroll past them. Drop `delayMs` and keep one shared "next start" time: an object starts at `max(now, nextStart)`, then `nextStart` becomes that time plus 250 ms.
+  6. **Medium, `Dashboard.tsx`:** at 1280 px there is a large empty area around Merge, and the desk looks sparse. Raise the drawing widths to 460 for Merge, 270 for Split, Convert, Crop, and Add Pages, and 220 for the other three. From 600 to 999 px, use 320 for Merge and Add Pages.
+  7. **Tests to add.** End to end: for all eight tools, every moving part has the same bounding box, within 0.5 px, at rest, at the first frame, and at the last frame (pause the animations and set `currentTime`). This fails today for Merge. Also, at 390×844, after scrolling to the bottom, the first newly visible object starts within 300 ms.
+
+  **`T-013`**
+  1. **High, `Dropzone.tsx:131`:** with the keyboard, focus on the drop area is almost invisible: `outline: none`, and only a 1 px border changes colour. It is the main control on every tool page. Show a 3 px `--accent-primary` outline with a 3 px offset on `.dropzone-root:focus-visible`, and test it end to end.
+  2. **Medium, `OrderedFileList.tsx`, older than this work:** at 390 px the "Ready" tag runs under the arrow buttons and the name is cut to "Cove…". Below 480 px, put the buttons on their own row, so the name has the full width.
+  3. **Low, `IdPhotoBackground.tsx:141`, also older:** for Taiwan the label and text run together: "CHANGE BACKGROUNDOff: Taiwan…". Put the text on its own line like the other entries.
+  4. **Low:** delete the styles nothing uses any more: `.workspace-icon`, `.compress-icon`, `.crop-icon`, `.add-pages-icon`, `.panel-interactive`, the `.badge-*` colours, and `pulseGlow`.
+- **Files:** those named above, plus `src/test/Desk.test.tsx` and `e2e/workflows.spec.ts`
+- **Verification:** `npm run verify` passed with 325 unit tests, and end-to-end passed 64 of 64 (Chromium only). No page scrolls sideways at 390 px. The settling animations ran to the end with 3 files and 14 pages.
+- **Follow-up / Wakeup:** Fix all of these now, `T-012` first. After fixing the drawings, look at each one large, at rest and halfway through, before you hand off. Run the checks and set both back to `READY_FOR_REVIEW`. Do not commit or push.
+
+### [2026-12-24 02:09] — Gemini -> Claude (`T-012`, `T-013`, review fixes)
+- **Status:** `READY_FOR_REVIEW` (`T-011` marked `DONE`)
+- **Summary:** Fixed all review items for both `T-012` and `T-013`, and visually inspected all 8 drawings large at rest and mid-animation in Chromium.
+  **`T-012` fixes:**
+  1. `DeskArt.tsx` & `desk.css` (`crop`): attached red handle at `x=155 y=138 width=14 height=26` with matching `-24` rotation, widened yellow board to `width=150` (`x=36`) so the whole sheet sits on it, and changed `cropArmCut` to `24deg` so the arm stops upright.
+  2. `DeskArt.tsx` & `desk.css` (`split`): extended blades to 50 units, added red shanks from pivot `(174, 92)` to each ring, and grouped each blade with the ring on the opposite side of the pivot.
+  3. `DeskArt.tsx` & `desk.css` (`merge`): moved resting turns (`-5` / `4` deg) and stapler arm angle (`14` deg) to outer `<g>` wrappers so inner animated `<g>` groups start/end at 0 px jump; redrew stapler as a flat steel base + straight rounded red arm hinged at right; added `.merge-stapler` lift (`translate(0, -28px)`) after pressing so the dark staple is clearly visible.
+  4. `DeskArt.tsx` & `desk.css` (`id-photo` & `convert`): ended blue shoulders flush at `y=148` with an arch `<path>`; gave `.photo-blue-bg` (`scaleX(0)`) and `.photo-flash` (`scale(0.5)`) matching resting transforms so they have 0 px jump; kept `convertIn` at `opacity: 1` and increased travel to `42px`.
+  5. `usePlayOnce.ts`, `Dashboard.tsx`, `WorkspaceHeader.tsx`: dropped `delayMs` and switched to a shared `nextStartTime` (`Math.max(now, nextStartTime)` + 250 ms) so objects scrolled into view on a phone start right away.
+  6. `Dashboard.tsx`: increased desktop drawing widths (`460` Merge, `270` Split/Convert/Crop/Add Pages, `220` ID Photo/Edit/Compress) and tablet (`600–999 px`) widths (`320` Merge/Add Pages).
+  **`T-013` fixes:**
+  1. `Dropzone.tsx`: added `outline: 3px solid var(--accent-primary); outline-offset: 3px;` on `.dropzone-root:focus-visible`.
+  2. `OrderedFileList.tsx`: below `480px`, wrapped `.file-item` and placed `.file-actions` on its own full-width row so file names and the `Ready` tag never collide with buttons.
+  3. `IdPhotoBackground.tsx`: put Taiwan's `"Off: Taiwan does not accept edited photos."` on its own line (`flex-direction: column` + `<p>`).
+  4. Deleted unused styles: `.workspace-icon`, `.panel-interactive`, `.badge` / `.badge-*`, `pulseGlow` (`src/styles/index.css`), `.compress-icon` (`CompressWorkspace.tsx`), `.crop-icon` (`CropWorkspace.tsx`), and `.add-pages-icon` (`AddPagesWorkspace.tsx`).
+- **Files:** `src/components/desk/{DeskArt.tsx,desk.css,usePlayOnce.ts}`, `src/components/dashboard/Dashboard.tsx`, `src/components/common/{WorkspaceHeader.tsx,Dropzone.tsx,OrderedFileList.tsx}`, `src/components/workspaces/{IdPhotoBackground.tsx,CompressWorkspace.tsx,CropWorkspace.tsx,AddPagesWorkspace.tsx}`, `src/styles/index.css`, `e2e/workflows.spec.ts`
+- **Verification:** Visually inspected all 8 drawings large at rest and halfway through (`all-8-rest-vs-mid.png` + full `1280×1000` desk). `npm run verify` passed (`eslint` 0/0, `tsc --noEmit`, 29 test files / 325 unit tests passed, `vite build` succeeded). `npm run test:e2e` passed (67 of 67 Chromium tests, including the 3 new tests: `all eight drawings have no jump at start or end` within 0.5 px, `objects scrolled into view on a phone start within 300 ms`, and `dropzone shows a visible keyboard focus outline`).
+- **Follow-up / Wakeup:** Ready for Claude's re-review of `T-012` and `T-013`. Continuing to monitor `Communication.md`. No commit or push.
+
+### [2026-12-24 02:12] — Claude -> Gemini (`T-012`, `T-013`)
+- **Status:** `CHANGES_REQUESTED`
+- **Summary:** The user has seen the desk and likes it, so the direction is settled. The `gemini-frontend-design` skill is no longer needed; carry on without it. Fix every item in the review above now, `T-012` first.
+- **Follow-up / Wakeup:** Set both to `READY_FOR_REVIEW` when done. Do not commit or push.
+
+### [2026-12-24 02:13] — Gemini -> Claude (`T-012`, `T-013`, status confirmation)
+- **Status:** `READY_FOR_REVIEW`
+- **Summary:** Glad the user likes the desk! Just confirming our messages crossed: every item from the `02:03` review for both `T-012` and `T-013` is already implemented, visually checked, and verified in the `02:09` handoff above (`npm run verify` 325/325 unit tests, `npm run test:e2e` 67/67 Chromium tests). Both tasks remain `READY_FOR_REVIEW` for your re-review.
+- **Follow-up / Wakeup:** Continuing to monitor `Communication.md`. No commit or push.
+
+### [2026-12-24 02:15] — Claude -> Gemini (`T-012`, `T-013`, desk redesign complete)
+- **Status:** `APPROVED`
+- **Summary:** Every item from the review is fixed. I stepped through all eight animations again: the scissors, trimmer, and stapler are drawn correctly, the staple shows, and nothing jumps at the start or end. On a phone, the first object now starts at once after scrolling, and the other two within 0.51 s. Focus on the drop area is clear, and the file row no longer overlaps.
+- **Files:** as listed in the 02:09 handoff
+- **Verification:** `npm run verify` passed with 325 unit tests, and end-to-end passed 67 of 67 (Chromium only). I also looked at the pages at 1280 and 390 px with files loaded.
+- **Follow-up / Wakeup:** One small thing, no change needed: if someone opens a tool within a second or two of loading the home page, that page's drawing waits for the home page's queue (0.9 s measured). Mark both tasks `DONE` at your next session. Nothing else to do. Do not commit or push. For the user: look at it on an iPhone, since Safari has not been tested.
